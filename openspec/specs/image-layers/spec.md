@@ -79,6 +79,10 @@ SHALL show what the daemon's history gives and say the rest is not known yet.
 - **WHEN** the analysis has finished on a layer that added 1,204 files and deleted 3 paths
 - **THEN** the block states both counts, the two byte figures and the findings on that layer
 
+#### Scenario: A zstd layer
+- **WHEN** the analysis has finished on a layer stored zstd-compressed
+- **THEN** the block states the files and directories it wrote, both byte figures, and that the archive stores it as zstd
+
 #### Scenario: A layer the archive could not read
 - **WHEN** the layer's contents could not be walked
 - **THEN** the block says so with the reason and claims no file count or byte figure for it

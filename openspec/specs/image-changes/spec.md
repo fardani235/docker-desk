@@ -56,3 +56,11 @@ and SHALL say whether this tab can re-create it, with which key, or why it canno
 #### Scenario: A reference that cannot move
 - **WHEN** the container was created from a digest or an image ID
 - **THEN** the tab says restarting keeps the image and that this reference names no other build to re-create onto, and offers no key
+
+#### Scenario: A zstd layer
+- **WHEN** both images hold layers that are zstd-compressed and decode
+- **THEN** the comparison runs, and no refusal about an unread layer is shown
+
+#### Scenario: A layer that does not decode
+- **WHEN** a layer of either archive does not decompress
+- **THEN** the tab says there is nothing to compare and names the layer and the reason

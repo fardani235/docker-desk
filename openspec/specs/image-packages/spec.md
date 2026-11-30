@@ -57,6 +57,11 @@ cannot be read SHALL make the installed list unknown unless a readable copy abov
 
 #### Scenario: A zstd image
 - **WHEN** the image's layers are zstd-compressed
+- **THEN** the databases inside them are read, the installed side is known, and the join runs as
+  it does for a gzip image
+
+#### Scenario: A damaged layer
+- **WHEN** a layer's bytes do not decompress and no readable copy above it decides
 - **THEN** the installed side is unknown with the reason, and the SBOM's packages are still
   listed, each as not checkable
 

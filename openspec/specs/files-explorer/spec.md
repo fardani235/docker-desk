@@ -59,8 +59,12 @@ claim any path is absent.
 - **WHEN** a layer marks `/var/cache` opaque
 - **THEN** only the paths that layer and later layers put under it are shown
 
+#### Scenario: A zstd layer
+- **WHEN** a layer is zstd-compressed and its stream decodes
+- **THEN** its entries are merged like any other layer's, and the header reports no layer unread
+
 #### Scenario: A layer that cannot be read
-- **WHEN** a layer is zstd-compressed and the desk cannot decode it
+- **WHEN** a layer's bytes do not decompress, or its tar stream is damaged
 - **THEN** the header names the layers that were not read, and no row or absence is claimed on their account
 
 ### Requirement: Entries are shown as their type and never followed
