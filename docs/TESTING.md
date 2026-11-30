@@ -585,7 +585,8 @@ first, against a database taken from a real image and checked against rpm itself
 | The demo image: every state, layers 1, 2 and 4 attributed by the database's diff, epochs that one side omits, one undeclared finding naming three packages with layer 4's instruction, one drift hint | `TestDemoPackages` |
 | An SBOM above the 4 MiB JSON bound (a 3 MiB string and 20,000 file entries before its packages) is read as it streams and joined | `TestSBOMAboveTheJSONBoundIsStillBrowsable` |
 | Capped tables keep their true total, and nothing the cap hides is called undeclared or declared only; a text database above its bound is unknown, with the bound | `TestBoundsAreSaid` |
-| zstd layers: installed unknown for all three managers, the SBOM's rows listed as not checkable, no package findings | `TestZstdImage` |
+| A zstd layer's dpkg database is read: installed known, layer 1, joined with the SBOM (three both; with a fourth package, one undeclared and its finding) | `TestZstdImage` |
+| A layer that does not decompress: installed unknown for all three managers with the reason, the SBOM's rows listed as not checkable, no package findings | `TestDamagedImage` |
 | A deleted database is unknown, not empty | `TestDeletedDatabaseIsUnknownNotEmpty` |
 | distroless `status.d`: files add up across layers, whiteouts remove one, `.md5sums` ignored | `TestDistrolessStatusD` |
 | apk and CycloneDX (nested component, licence ids), and an npm package that is not checkable | `TestAPKAndCycloneDX` |
@@ -600,7 +601,8 @@ first, against a database taken from a real image and checked against rpm itself
 | `/` by name, version, licence and purl; Esc while typing undoes; `s` through every state with the right counts; `o` through every order; the cursor stays on its package through all of them, and through a filter that hid it | `TestPackagesSearchOrderAndStateFilter` |
 | Undeclared packages are a finding on the Findings tab | `TestUndeclaredIsAFinding` |
 | Read-only: only GET/HEAD, no second export | `TestPackagesViewInReadOnlyMode` |
-| zstd and a large SBOM, through the fake daemon into the view | `TestZstdImageBrowsesItsSBOM`, `TestLargeSBOMBrowsesInTheView` |
+| A zstd image through the fake daemon into the view: the installed side known, every state of the join, no layer called unread | `TestZstdImageJoinsItsSBOM` |
+| A damaged layer and a large SBOM, through the fake daemon into the view | `TestDamagedImageBrowsesItsSBOM`, `TestLargeSBOMBrowsesInTheView` |
 
 **End to end**, `TestPackagesView` runs the binary at 120×40 and at 80×24 with `--read-only`:
 it opens the view from Findings, cycles the state filter, searches, scrolls to the last row and
@@ -665,8 +667,10 @@ Stated plainly, because a control plane deserves it:
   not measured. The statistics-stream cap was tested at 40 containers.
 - **Image findings were checked against one real archive** (Alpine, OCI layout), read-only.
   The classic layout, gzip layers and attestations were proven on archives built from the
-  specifications; images with thousands of layers' worth of files, zstd layers (not walked),
-  and Windows images were not tried. The secret patterns are examples of well-known formats,
+  specifications; images with thousands of layers' worth of files and Windows images were not
+  tried. zstd layers are read since round thirty-one, and were proven there on fixtures and on
+  streams the reference `zstd` tool wrote, not on a real daemon's image. The secret patterns are
+  examples of well-known formats,
   not a complete catalogue, and say nothing about whether a value is live.
 - **Space's shared-byte attribution has been seen to work only on the fake.** On the one
   real daemon it met (containerd image store) it correctly declined for every image; a real
@@ -731,8 +735,9 @@ Stated plainly, because a control plane deserves it:
 - `ui.TestChangesEveryTheme` — every theme at 80×24 and 120 columns, frame geometry intact.
 - `ui.TestChangesCancelAndRetry` — a slowed export cancelled with `c`, said, and retried.
 - `ui.TestChangesRefusals` — on `SeedChanges`: pinned, created from an ID, unresolved, the
-  same image, another platform (Enter reads nothing for any of them), an unreadable zstd
-  layer after Enter, and a rebuild on another base.
+  same image, another platform (Enter reads nothing for any of them), a layer that does not
+  decompress after Enter (`damaged-svc`), two zstd images compared like any others
+  (`zstd-svc`), and a rebuild on another base.
 - `ui.TestChangesReadOnly` — the whole flow with `--read-only`: no mutation, only GET/HEAD.
 - Every UI test above checks, through `noEnvValue`, that no environment value of either build
   is on screen, in the status line, or in any job's title, status, error or log.
@@ -973,8 +978,10 @@ suite can mutate a daemon; the view sends only `GET`s, and the tests say so.
   the expected entries per layer, in the manifest's order. `TestListingBounds` sets each bound tiny
   and sees each dropped count; `TestListingPathAtLinuxsBound`: a 4,096-byte path is kept, 4,097 is
   dropped as the length bound's. `TestInstructionByLayer`: layer 7 of 12 says its `RUN`, an empty
-  history entry and an unmapped history say `unknown`. `TestListingNamesAZstdLayer`: the zstd
-  layer has no entry and is named; the gzip and plain layers beside it are complete.
+  history entry and an unmapped history say `unknown`. `TestListingReadsAZstdLayer`: a zstd
+  layer's entry and whiteout are listed and no layer is unread. `TestListingNamesADamagedLayer`:
+  the layer that does not decompress has no entry and is named; the zstd and plain layers
+  beside it are complete.
 - **The merge** — `files.TestMerge` (a table): replace (the later layer is the writer), remove
   (the count is the whiteouts that hit a held path, not those that hit nothing), a removed
   directory (what was beneath it goes, and is counted as hidden), opaque (only the marking layer's
@@ -1012,8 +1019,9 @@ suite can mutate a daemon; the view sends only `GET`s, and the tests say so.
 - **The view** — `TestFilesOpensAndClosesWhereItWas` (both kinds, from every pane, `F` on a volume
   is one sentence), `TestFilesTreeAt80Columns` (expand, order by size, the columns, `←` to the
   parent and closed, a symlink that does not open, the frame's geometry), `TestLeftFitKeepsTheBasename`,
-  `TestFilesFilterShowsAncestorsAndClearsOntoThePath`, `TestFilesFilterSaysItMayMiss` (a zstd
-  layer), `TestFilesDetailNamesTheLayerAndItsInstruction` (`7 of 12` and its `RUN`; a changed
+  `TestFilesFilterShowsAncestorsAndClearsOntoThePath`, `TestFilesShowAZstdLayer` (three zstd
+  layers: paths attributed to their layer, a whiteout and an opaque directory applied, no layer
+  unread, no "may miss"), `TestFilesFilterSaysItMayMiss` (a layer that does not decompress), `TestFilesDetailNamesTheLayerAndItsInstruction` (`7 of 12` and its `RUN`; a changed
   file's size is the image's), `TestFilesHelpAndFooter`.
 - **End to end** — `e2e.TestFilesView`, at 120×30 and at 80×24 read-only: `python:3.12-slim` ›
   Files reads nothing on opening; `Enter`, `c` (cancelled, nothing kept), `Enter` again; a filter
@@ -1844,7 +1852,7 @@ whole build in one file, the same at any width.
 | `TestLayersDaemonListRefusesAMismatch` | 3 sized entries for 5 layers and `EmptyLayer` false on all 8: no row names a layer or is called config, and the header and the block say why |
 | `TestLayersExactListReplacesTheCountedOne`, `TestLayersCursorIsClampedWhenTheListShrinks` | Enter gives consent; the exact list replaces the daemon's; the cursor stays on the same index; a shorter list clamps it |
 | `TestLayersRowsAtThreeWidths` | at 120, 80 and 60 cells and at 7, 12 and 30 rows: which columns are drawn, no line wider than the pane, the instruction and layer always there, the block's figures at 60; the frame's geometry on every step at 120×40 and 80×24 |
-| `TestLayersBlockForALayerAConfigStepAndAnUnreadLayer`, `TestLayersBlockBeforeTheArchive` | a layer step's every figure with its source; a config step's sentence and no digest, size or holders; a zstd layer: the reason, the daemon's size, no file count or archive bytes; before the archive: the daemon's figures and "not known yet" |
+| `TestLayersBlockForALayerAConfigStepAndAnUnreadLayer`, `TestLayersBlockBeforeTheArchive` | a layer step's every figure with its source; a config step's sentence and no digest, size or holders; a zstd layer: what it wrote and deleted, both byte figures, `(zstd)` and a matching `diff_id`; a layer that does not decompress: the reason, the daemon's size, no file count or archive bytes; before the archive: the daemon's figures and "not known yet" |
 | `TestLayersSummary`, `TestLayersSummaryOfAnIncompleteRead` | before `s`; a shared base with both figures and their sources; nothing shared, not "0 of"; three images that cannot be inspected: `at least`, the count, and `s` reads only those three |
 | `TestLayersStatesWithNothingToShow` | no history; no layers; the image's own layers unreadable (not retried by a frame, read again by `s`); the analysis running and cancelled; a failed analysis and Enter; an archive of other layers — one line each, no row invented |
 | `TestLayersManyHolders` | 40 holders: the row says 40, the block names what fits and `+N more` adding up to 40, the file names all 40, the untagged one by short ID |
@@ -1906,6 +1914,90 @@ unix socket path allows.
 - A daemon on another machine: the consent path is tested with the fake presented as remote.
 - The two block lines no UI test reaches (DECISIONS LY23): a digest that does not match the
   config, and a layer the archive lacks.
+
+## Round thirty-one: reading zstd layers
+
+OpenSpec change `read-zstd-layers`. What had to be shown: a zstd layer decoded as it streams,
+with its diff ID the decompressed tar's; a blob that begins with a skippable frame still taken
+for zstd; a stream that does not decode, or asks for a window above the bound, unread in the
+desk's words and costing only its own layer; and every view that called a zstd layer unread
+now showing what it holds — with the unread paths still tested, on a layer that really cannot
+be read.
+
+### The decode path (`internal/forensics/zstd_test.go`)
+
+| Test | What it shows |
+| --- | --- |
+| `TestZstdLayerIsWalkedAndVerified` | between a plain and a gzip layer: compression `zstd`, the stored bytes the archive's, the content size and the counts the tar's, the diff ID the fixture's and verified, no layer unread; a setuid file and an AWS credential found inside it |
+| `TestZstdImageFindsWhatGzipFinds` | the demo image stored all-gzip and all-zstd gives the same findings, key for key, and every layer verifies |
+| `TestZstdSkippableFrameIsRecognised` | a blob that begins with skippable frame `0x50`, `0x57` or `0x5f` is a zstd layer, read and verified; a skippable frame after the data (where zstd:chunked keeps its table) is passed over; bytes one off the magic are not zstd |
+| `TestZstdWindowBoundIsSaid` | six bytes asking for 128 MiB, and for the format's largest window, are refused in the window's sentence with under 16 MiB allocated; a real 1 MiB-window stream and a one-segment frame under a 64 KiB bound likewise; a second frame above the bound likewise; two damaged frames that the library reports with the same error are *not* said to be large; the frame header parser, case by case; the same stream is read when the bound allows it |
+| `TestLimitsKeepTheZstdWindowInRange` | zero and negative take 64 MiB, one byte becomes 1 KiB, 2^50 becomes 512 MiB, and the decoder starts for each; a caller that leaves the bound zero reads zstd |
+| `TestZstdStreamThatDoesNotDecodeIsUnread` | nine streams — the magic alone, the magic then something else, cut in half, a failed checksum, a flipped byte, bytes after the frame, an unknown dictionary, a skippable frame with no end, a reserved block — each `the layer is marked zstd but does not decompress`, no diff ID, and the layers on both sides complete and verified; a stream that decodes to something that is no tar draws the tar's sentence |
+| `TestZstdOutputIsNotHeld` | 8 kB that decode to 256 MiB are read as a layer with under 32 MiB allocated |
+| `TestZstdReaderStopsOnCancellation` | a cancelled read returns `context.Canceled`, decodes nothing and is not called a failure of the stream; through `Analyse`, a 32 kB stream of a gibibyte cancelled on the read that delivers it ends as cancelled within a second |
+| `TestZstdDecoderFaultCostsOneLayer` | a panic inside the decoder is the desk's sentence, repeated on the next read, and the decoder is not reused; the layer after it decodes; a panic from the archive's reader beneath the decoder fails the analysis as `internal error while reading the archive`, without the panic's text |
+| `TestZstdDecoderIsOnePerArchive` | 300 nine-byte blobs each declaring 64 MiB are all read with under 160 MiB allocated in all (a decoder each allocated 20 GB); a zstd layer after a damaged one is read and verified |
+| `TestMutatedZstdLayerCostsOnlyItself` | 4,000 damaged copies of a real stream, from a fixed seed: each analysis ends with a report, the other layers verified, the layer read with a diff ID or unread in one of the desk's sentences without one, and no library phrase anywhere |
+| `FuzzZstdLayer` | the same property under the fuzzer; its six seeds run with every `go test` |
+| `TestZstdFixtureVerifies`, `TestDamagedFixtureIsUnread` | the fixture's zstd blob decodes, with the library's own one-shot decoder, to the layer's tar, and is smaller than it; the damaged blob has gzip's media type and magic, is unread with gzip's sentence, and wins over `Zstd` |
+
+Every reason is held against a list of the library's and the standard library's error phrases
+(`saysNothingOfTheLibrary`), in the layers, the notes, the listing and the package databases.
+
+### The views
+
+| Test | What it shows |
+| --- | --- |
+| `forensics.TestListingReadsAZstdLayer`, `TestListingNamesADamagedLayer` | the listing of a zstd layer: its entry, mode and whiteout; the damaged layer: no entry, named, the zstd layer after it complete |
+| `forensics.TestZstdImage`, `TestDamagedImage` | dpkg read from a zstd layer and joined; an undeclared package found; the damaged image unknown for all three managers |
+| `changes.TestZstdImagesAreComparedAndADamagedOneIsRefused` | two zstd builds compare exactly as the same builds uncompressed; a damaged last layer refuses with the layer and reason; a damaged database layer is unknown, not empty |
+| `fakeengine.TestSeedCompressedServesAZstdAndADamagedImage` | the sandbox's two images, as the fake serves them: every zstd layer verified against the daemon's own diff IDs, packages and findings read; the damaged image's last layer unread and the rest verified |
+| `ui.TestFilesShowAZstdLayer`, `TestFilesFilterSaysItMayMiss` | three zstd layers: paths attributed `L2` and `L3` without `?`, a removed path and an opaque directory gone, nothing unread, no "may miss"; the damaged layer: named, `L1?`, the filter's warning |
+| `ui.TestZstdImageJoinsItsSBOM`, `TestDamagedImageBrowsesItsSBOM` | both, version differs, undeclared and not checkable on one zstd image; the damaged image: three managers unknown, the SBOM still listed |
+| `ui.TestLayersBlockForALayerAConfigStepAndAnUnreadLayer` | a zstd step: `wrote 2 files · 1 directory · deleted 1 path`, both byte figures, `(zstd)`, a matching `diff_id`; a damaged step: the reason, the daemon's size, no count |
+| `ui.TestChangesRefusals` | `damaged-svc` refused after Enter with the layer and reason; `zstd-svc` compared: packages and findings, no refusal, both reports all-zstd and verified |
+| `e2e.TestZstdImageInTheSandbox` | `make sandbox` itself at 150×42 on `acme/zstd-app:1`: Layers, Findings, Packages and Files each show what was read and none of six unread phrases; `acme/damaged-app:1` in Files names layer 4. Screens 95–99 |
+
+### What was run
+
+- `go test ./...` with `TMPDIR=/tmp`: all 29 packages pass, on the untouched tree and on the
+  changed one. With this session's own temporary directory (108 characters) every test that
+  starts the fake daemon fails on the socket's path length, before and after the change
+  (DECISIONS ZS10). No zstd test is skipped.
+- `go vet ./...`: clean. `gofmt -l`: nothing.
+- `go test -race` over `internal/forensics`, `internal/changes`, `internal/files` and
+  `internal/fakeengine`: pass. The whole suite under `-race` was not run (B25, B32).
+- Mutations: twelve guards removed one at a time (the context check against both versions) — the context check, the second error in
+  the window's match, the window option, the `recover`, the skippable-frame sniff, the
+  decoder's reason, the diff hash on the decoded side, the header re-read (two ways), the
+  scoped `recover`, the decoder reuse, the dropped faulted decoder — each failed a test.
+- `FuzzZstdLayer` for 120 s and again for 90 s: about 4,700 executions, no failure. Its rate
+  is low because mutations of the run-length seeds decode megabytes each; every input it kept
+  analyses in about 2 ms.
+- Streams written by the reference `zstd` 1.5.5, by a temporary test that is not in the tree:
+  levels 1, 3 and 19, `--no-check` and `-T2 -B1M` are read and verified; `--long=27` and
+  `--long=31` are refused in the window's sentence.
+- `make build`: builds; the binary is 262 kB larger. `go mod verify`: all modules verified.
+  `govulncheck ./...`: the same advisories before and after, none against the decoder.
+- `openspec validate read-zstd-layers --strict`: valid.
+- `make sandbox`: run by `e2e.TestZstdImageInTheSandbox`, eight times in a row without a
+  failure; `docs/screens` 95–99 are new and no other screen was regenerated.
+- An independent review (DECISIONS ZS9): no vulnerability; seven findings, five fixed.
+- `make crosscheck`, `make e2e` (the full regeneration of screens) and
+  `make real-readonly-check`: not run.
+
+### Not proven
+
+- A zstd image exported by a real daemon. No daemon was asked anything in this round; the
+  layers read were the fixture's (the same library's encoder) and the reference tool's.
+- zstd:chunked and eStargz-style layers from a real builder: a trailing skippable frame is
+  tested, their real layout is not.
+- A layer that takes long because it decodes to very much: the time is not bounded, only
+  cancellable (DECISIONS ZS6). Measured by the review: 2 GiB from 65 kB in 10.6 s.
+- That no library text reaches a job record is held through the report; no test reads the
+  job's own text for it.
+- Layers above 64 MiB of window from a real build: none was found to try.
 
 ## Running everything
 

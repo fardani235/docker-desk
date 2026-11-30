@@ -103,17 +103,26 @@ func (a *analyser) layer(name string, _ int64, r io.Reader, compression string) 
 	in := io.TeeReader(r, raw)
 	diff := &hashCounter{h: sha256.New()}
 	var plain io.Reader
+	var zr *zstdReader
 	switch compression {
 	case "gzip":
-		zr, err := gzip.NewReader(in)
+		gr, err := gzip.NewReader(in)
 		if err != nil {
 			s.unreadable = "the layer is marked gzip but does not decompress"
 			break
 		}
-		zr.Multistream(false)
-		plain = zr
+		gr.Multistream(false)
+		plain = gr
 	case "zstd":
-		s.unreadable = "the layer is zstd-compressed; reading it needs a decoder the desk does not carry"
+		// The frames are read as the walk asks for bytes, so a stream that
+		// does not decode fails inside the walk: zr keeps why.
+		var err error
+		if zr, err = a.zstdReader(in); err != nil {
+			zr, s.unreadable = nil, zstdUndecodable
+			break
+		}
+		defer a.zstdDone(zr)
+		plain = zr
 	default:
 		plain = in
 	}
@@ -130,9 +139,20 @@ func (a *analyser) layer(name string, _ int64, r io.Reader, compression string) 
 			s.unreadable = walkErr.Error()
 		}
 		// The tar ends with padding the reader does not consume: the diff
-		// ID covers it.
-		if _, err := io.Copy(io.Discard, src); err != nil && a.ctx.Err() != nil {
-			return a.ctx.Err()
+		// ID covers it. A layer that is already unread has no diff ID, so
+		// what is left of it is not decompressed for nothing.
+		if s.unreadable == "" {
+			if _, err := io.Copy(io.Discard, src); err != nil && a.ctx.Err() != nil {
+				return a.ctx.Err()
+			}
+		}
+		if zr != nil {
+			// The decoder's own account wins over the tar reader's, which
+			// saw only its input end early. It is asked after the padding
+			// too: a frame that fails its checksum fails on its last block.
+			if why := zr.reason(); why != "" {
+				s.unreadable = why
+			}
 		}
 	}
 	if _, err := io.Copy(io.Discard, in); err != nil {

@@ -123,6 +123,34 @@ const (
 	LayersBase = "acme/steps-base:1"
 )
 
+// CompressedZstd and CompressedDamaged are the two images SeedCompressed
+// adds: one whose layers are all zstd-compressed and read, one with a
+// layer no decoder accepts.
+const (
+	CompressedZstd    = "acme/zstd-app:1"
+	CompressedDamaged = "acme/damaged-app:1"
+)
+
+// ZstdFixture is the demo's package image with every layer stored
+// zstd-compressed, as BuildKit writes an image built with
+// compression=zstd: its files, its dpkg database and what the rules find
+// are all read through the decoder.
+func ZstdFixture(ref string) fixture.Image {
+	img := fixture.DemoPackages(ref)
+	for i := range img.Layers {
+		img.Layers[i].Gzip, img.Layers[i].Zstd = false, true
+	}
+	return img
+}
+
+// DamagedFixture is the same image with its last layer stored as bytes no
+// decoder accepts: the layer the desk cannot read.
+func DamagedFixture(ref string) fixture.Image {
+	img := fixture.DemoPackages(ref)
+	img.Layers[len(img.Layers)-1].Damaged = true
+	return img
+}
+
 // LayersFixtures are the two images of SeedLayers as fixtures: an
 // application and the base it was built on. Their histories hold steps
 // that made no layer (ENV, LABEL, CMD) beside those that did, and two of
@@ -183,8 +211,23 @@ func (s *Server) SeedLayers() (appID, baseID string) {
 	return appID, baseID
 }
 
+// SeedCompressed adds an image whose layers are zstd-compressed and one
+// with a layer that does not decompress, so the sandbox shows a layer that
+// is read through the decoder and one that is not read at all. It is its
+// own seeder, not part of SeedLayers, so the image counts the Layers tests
+// state stay as they are; `fake-dockerd -layers` adds both.
+func (s *Server) SeedCompressed() (zstdID, damagedID string) {
+	day := 24 * time.Hour
+	zstdID = s.AddImage(0, 3*day, CompressedZstd)
+	s.SetImageFixture(zstdID, ZstdFixture(CompressedZstd))
+	damagedID = s.AddImage(0, 3*day, CompressedDamaged)
+	s.SetImageFixture(damagedID, DamagedFixture(CompressedDamaged))
+	return zstdID, damagedID
+}
+
 // SeedChanges adds a container for every case in which the Changes tab has
-// nothing to compare, and one whose new image rebuilt from another base.
+// nothing to compare, one whose two images are zstd-compressed and compare
+// like any others, and one whose new image rebuilt from another base.
 // It is not part of SeedDemo, so the demo's lists stay as they are; tests
 // and `fake-dockerd -changes` add it.
 func (s *Server) SeedChanges() {
@@ -205,11 +248,21 @@ func (s *Server) SeedChanges() {
 	arm.Architecture, arm.Variant = "arm64", "v8"
 	s.SeedMovedTag(ContainerSpec{Name: "edge-svc", Image: "acme/edge:3", Cmd: []string{"svc"}, State: "exited", Age: 4 * day},
 		fixture.ChangesReport("acme/edge:3", false), arm, nil, nil, 10*day)
-	// A layer of the new image cannot be read.
-	z := fixture.ChangesReport("acme/zstd:4", true)
-	z.Layers[len(z.Layers)-1].Zstd = true
+	// Both images are zstd-compressed: read, and compared like any other.
+	zstd := func(newer bool) fixture.Image {
+		img := fixture.ChangesReport("acme/zstd:4", newer)
+		for i := range img.Layers {
+			img.Layers[i].Gzip, img.Layers[i].Zstd = false, true
+		}
+		return img
+	}
 	s.SeedMovedTag(ContainerSpec{Name: "zstd-svc", Image: "acme/zstd:4", Cmd: []string{"svc"}, State: "exited", Age: 4 * day},
-		fixture.ChangesReport("acme/zstd:4", false), z, nil, nil, 10*day)
+		zstd(false), zstd(true), nil, nil, 10*day)
+	// A layer of the new image cannot be read.
+	d := fixture.ChangesReport("acme/damaged:6", true)
+	d.Layers[len(d.Layers)-1].Damaged = true
+	s.SeedMovedTag(ContainerSpec{Name: "damaged-svc", Image: "acme/damaged:6", Cmd: []string{"svc"}, State: "exited", Age: 4 * day},
+		fixture.ChangesReport("acme/damaged:6", false), d, nil, nil, 10*day)
 	// Rebuilt from another base: the stacks diverge after the first layer.
 	s.SeedMovedTag(ContainerSpec{Name: "rebased-svc", Image: "acme/rebased:5", Cmd: []string{"svc"}, State: "exited", Age: 4 * day},
 		fixture.ChangesReport("acme/rebased:5", false), fixture.ChangesRebased("acme/rebased:5"), nil, nil, 10*day)

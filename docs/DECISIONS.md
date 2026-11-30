@@ -1422,7 +1422,8 @@ of a layer without running a container (which would be a mutation).
 ### F3 — Layers are recognised by their bytes, because manifest.json may come last
 
 **Decided:** the outer tar is read once, front to back. Each entry is classified by its first
-bytes: gzip or zstd magic, or a tar header, is a layer and is walked as it streams past; JSON
+bytes: gzip or zstd magic (a zstd data frame or one of its skippable frames, ZS5), or a tar
+header, is a layer and is walked as it streams past; JSON
 is kept whole if it is at most 4 MiB (16 MiB in all); anything else is skipped. Symlinked
 layer files (the classic layout stores an identical layer once) are resolved. Only after the
 stream ends are `manifest.json`, the config and `index.json` read and the layers put in order.
@@ -1583,9 +1584,12 @@ guessing. Nothing is said about a container not yet inspected.
 
 - **No vulnerability database.** Go module versions are listed; whether one is vulnerable is
   the finding's "unknown". Consulting a database would need the network or a new dependency.
-- **zstd layers are not walked.** The standard library has no zstd decoder and the request
-  rules out new dependencies; such a layer is hashed and reported as unreadable, and every
-  cross-layer conclusion that depends on it says it is unknown.
+- **zstd layers are walked** — revised in round thirty-one (ZS1). They were not: the standard
+  library has no zstd decoder and the first request ruled out new dependencies, so such a layer
+  was hashed and reported as unreadable. The desk now carries a decoder, and a zstd layer is
+  read, hashed and checked like a gzip one. What stays unreadable is a layer whose stream does
+  not decompress, or whose window is above the desk's bound (ZS2, ZS3); every cross-layer
+  conclusion that depends on such a layer still says it is unknown.
 - **Stack canaries** are judged only for dynamically linked executables whose string table is
   within the bytes read, and never for Go programs (which do not use them). Static binaries
   are not judged.
@@ -1903,7 +1907,8 @@ still visible. Consequences, each tested:
 
 - deleted in a later layer → **unknown** ("the packages it listed may still be on disk"), never
   an empty list;
-- a later layer that cannot be read (zstd, a broken tar, a layer missing from the archive) →
+- a later layer that cannot be read (a stream that does not decompress, a broken tar, a layer
+  missing from the archive) →
   unknown; for dpkg, a layer that cannot be read anywhere makes it unknown, because `status.d`
   files add up across layers; for apk and rpm only a layer above the copy does;
 - no copy in any layer and every layer read → **absent**: a declared `pkg:deb` package is then
@@ -1962,7 +1967,7 @@ list's filter does. `i` closes it too.
 ### K10 — Header lines scroll, the "showing" line does not
 
 **Decided:** as in Space, the header — the SBOM line, a line per database read, one line per
-distinct reason a database is unknown (three managers unknown for one zstd layer is one line),
+distinct reason a database is unknown (three managers unknown for one unread layer is one line),
 the bounds hit, the notes, and the counts by state — is the top of the scrolling list. A fixed
 line above it says the order, the state shown, the search and how many rows are shown. The view
 opens at the top, and `k` or `g` on the first row return there, so a header taller than the list
@@ -3113,15 +3118,18 @@ maps), and for a layer number out of range. It is never a guess from a neighbour
 
 ### V6 — A layer the desk cannot decode is named, and holds nothing
 
-**Decided:** a zstd layer — and a gzip layer that does not decompress, a damaged tar, or a layer the
-manifest lists and the archive lacks — yields `Unread` with the reason in the desk's own words,
+**Decided:** a gzip or zstd layer that does not decompress, a zstd layer whose window is above the
+desk's bound, a damaged tar, or a layer the manifest lists and the archive lacks, yields `Unread`
+with the reason in the desk's own words,
 and the other layers are listed in full. What a damaged layer yielded before it broke is kept; the
 reason still marks it unread, so the tree is incomplete either way. The view names the layers
 (V11) and never claims a path is absent on their account.
 
-**Alternative rejected:** carrying a zstd decoder. It is the one compression the desk meets that
-the standard library does not decode, and a dependency for it is its own decision, as it was for
-the Findings analysis (F13), which reports the same layer the same way.
+**Revised in round thirty-one (ZS1):** a zstd layer that decodes is no longer in this list. When
+this was written, carrying a zstd decoder was the alternative rejected — it is the one
+compression the desk meets that the standard library does not decode, and a dependency for it
+was to be its own decision. That decision has now been taken: the layer is read and merged like
+any other, and only a layer that really cannot be decoded is named here.
 
 ### V7 — The merge order is the storage driver's, layer by layer
 
@@ -6281,3 +6289,218 @@ by inspection only.
 
 See docs/TESTING.md, round thirty. Unlike round twenty-nine, a real daemon was read in this
 round, and only read: see there for exactly what was asked of it.
+
+## Round thirty-one — reading zstd layers
+
+OpenSpec change `read-zstd-layers` (no new capability; `image-findings`, `files-explorer`,
+`image-packages`, `image-layers` and `image-changes` modified). The instruction for the round:
+apply the change as written, working autonomously — "where you would ask, decide and record" —
+and test and validate it as QA and as a security engineer would; vulnerable code is not
+accepted. The change's design D1–D7 is implemented as ZS1–ZS7 below; ZS8 onward are what had to
+be decided or was found while building it. F13 and V6 are revised where they stand.
+
+The gap it closes: images built with `compression=zstd` are common now, and for each of their
+layers the desk said only that it could not be read — no tree, no installed packages, no
+content findings, and a refused comparison.
+
+### ZS1 — One dependency: `github.com/klauspost/compress/zstd`
+
+**Decided (D1):** the archive walk decodes zstd with `github.com/klauspost/compress` v1.20.5,
+the decoder containerd and the Docker daemon use for the same media type. Pure Go, no cgo, no
+new transitive module. This reverses F13's "zstd layers are not walked", which rested on a
+no-dependency rule the first request set; the project has since taken a dependency where the
+standard library cannot do the job (Y2), and this is the second such case, recorded as one.
+
+**Alternatives rejected:** shelling out to `zstd` (a binary the desk does not control, and a
+temporary stream); a decoder written here (large, and the wrong place to be original on
+untrusted bytes); going on refusing zstd.
+
+**Cost:** 262 kB in the binary (13,897,993 → 14,160,137 bytes, +1.9%), and a third-party
+decoder in the path of untrusted bytes. What was read of it before trusting it: the
+single-stream path (`nextBlockSync`), the frame header checks, the history ring's size, and
+that its `println` and `printf` are compiled out (`debug` is a constant `false`) — a decoder
+that wrote to stderr would tear the screen.
+
+### ZS2 — One decoder an archive, one goroutine, a window of at most 64 MiB
+
+**Decided (D2):** `zstd.NewReader` with `WithDecoderConcurrency(1)`, `WithDecoderLowmem(true)`
+and `WithDecoderMaxWindow(Limits.ZstdWindow)`; the default bound is 64 MiB. With one
+decoder the library decodes on the caller's goroutine and starts none of its own, and its
+history buffer is the window plus two blocks (about 260 kB more).
+
+**Decided beyond the design, after the review (ZS9):** the design says one decoder per layer;
+the desk keeps one for the whole archive, reset for each zstd blob and closed when the analysis
+ends. A decoder of its own for each blob allocates its window afresh, and a blob is whatever
+starts with the magic: 300 blobs of nine bytes, each declaring 64 MiB, made the first version
+allocate 20 GB for 308 kB of archive — never more than two or three windows live, but a window
+of garbage for every kilobyte read. Reset keeps the buffer. A decoder that panicked is dropped,
+not reused.
+
+`Limits.ZstdWindow` of zero or less takes the default, as the Files bounds do, so a caller that
+sets other bounds keeps reading zstd; a value outside the decoder's range (1 KiB to 512 MiB) is
+brought into it, so that building the decoder cannot fail on a caller's number.
+
+**Found:** 64 MiB is below what the reference tool itself accepts by default (128 MiB,
+`--long=27`). BuildKit, containerd and the Docker daemon compress with this same library,
+whose levels set a window of 4 or 8 MiB, so the bound refuses none of their layers; a layer
+recompressed by hand with `zstd --long=27` or above is refused, with the reason. Read against
+streams the reference `zstd` 1.5.5 wrote: levels 1, 3 and 19, `--no-check` and multithreaded
+frames are read; `--long=27` and `--long=31` are refused in the window's sentence. **Cost:**
+that refusal. The bound is one number.
+
+### ZS3 — Why a layer was not decoded is said by the desk, from the error's identity
+
+**Decided (D3):** the decoder sits behind a reader that keeps the first failure that is not
+the stream's end. The failure surfaces inside the tar walk, which knows only that its input
+broke off; the layer asks the reader afterwards, and the reader's account wins:
+
+- `the layer's zstd stream needs a window above the 67.1MB the desk allows` — the bound, in
+  the desk's own size format;
+- `the layer is marked zstd but does not decompress` — every other failure;
+- the tar's own sentence, when the stream decoded and what it decoded to is not a tar.
+
+It is asked after the tar's padding has been drained too, because a frame that fails its
+checksum fails on its last block, which can lie after the tar's end.
+
+**Decided beyond the design:** the window sentence is given for `zstd.ErrDecoderSizeExceeded`
+as well as `ErrWindowSizeExceeded`. A frame of one segment has no window field — its content
+size is its window — and the single-stream decoder answers one above the bound with the
+former. Matching only the design's error would have called such a frame "does not decompress".
+
+**Found by the review (ZS9), and fixed:** the library also returns `ErrWindowSizeExceeded` for
+a block that claims more than its own frame's window, which is damage, not a large window; the
+first version said of such a stream that it needed a window above 64 MiB, of a frame that
+declared one kilobyte. The error alone cannot tell the two apart, so the header is read again:
+the reader keeps the last eighteen bytes the decoder took — the longest a frame header can be
+— and the window sentence is given only when those bytes end in a frame header that asks for
+more than the bound. The decoder reads a header in exact pieces and stops there when it refuses
+one, so the header is the last thing it took, for the first frame and for any after it.
+Otherwise the layer "does not decompress", which is never false.
+
+No text of a library error is copied: errors are matched with `errors.Is` and the reader's
+errors reach the tar walk only as a broken read, which it words itself. A test holds every
+reason against a list of the library's phrases.
+
+### ZS4 — Cancellation is looked at on the decoded side, and a decoder fault costs one layer
+
+**Decided beyond the design:** two properties gzip did not need spelling out.
+
+A few bytes of zstd decode to megabytes, so the archive's own reader — where cancellation was
+checked — may not be asked for a long while. The decoded reader checks the context before
+every read, and a cancelled read is never recorded as a failure of the stream: a cancelled
+analysis ends as cancelled, not as a report with an unread layer.
+
+The decoder reads bytes nobody vouches for. `Analyse` already turns a panic into a failed
+analysis in the desk's words; the decoded reader turns a panic inside the decoder into that
+one layer's failure instead, so the other layers are still read, and keeps nothing of what
+the panic said. No input was found that makes the decoder panic; the test forces one.
+
+Only the decoder's own panic is taken this way. One raised beneath it — by the archive's
+reader, or the progress callback it calls — passes through and fails the analysis, as it does
+for a gzip layer: the first version caught those too (ZS9), and then read on from a stream it
+had lost its place in.
+
+### ZS5 — The diff ID is the decompressed tar's; the blob sniff knows skippable frames
+
+**Decided (D4, D5):** the decoded stream is teed into the existing diff hash exactly as the
+gzip stream is, padding included, so a zstd layer verifies against `rootfs.diff_ids` and its
+content size is the tar's. `Compression` stays `zstd`, and Layers labels the stored bytes
+with it. A blob is taken for zstd when it begins with the data-frame magic or with any of the
+sixteen skippable-frame magics (`0x184D2A50`–`0x184D2A5F`); the decoder passes over such
+frames wherever they are, which is also where zstd:chunked keeps its table of contents.
+
+**Known:** LZ4 uses the same skippable magic. An LZ4 blob that began with one would be taken
+for zstd and reported as not decompressing — which is true of it for this desk, and matters
+only if a manifest lists it as a layer.
+
+### ZS6 — What a layer decompresses to is not bounded; nothing of it is held
+
+**Decided (D2), with its cost stated:** there is no limit on the decoded size, and
+`WithDecoderMaxMemory` is not used. A layer may honestly be large, and honestly compress very
+well: a preallocated file of zeros is thirty thousand to one, the same ratio a hostile layer
+would have, so a ratio cannot tell them apart.
+
+What protects the desk is that the decoded bytes are hashed and walked as they pass and never
+kept: 256 MiB decoded from 8 kB allocates under 32 MiB in all, and a test holds that.
+**Cost:** time. A run-length block turns four bytes into 128 KiB, so a small hostile layer
+can keep one core busy for as long as its size allows — gzip had this too, at a thousand to
+one. The job is a background job, `c` cancels it at once (ZS4), and the progress line counts
+archive bytes, so it stands still meanwhile. An image whose layers were unpacked by the
+daemon has already cost the daemon that much.
+
+One thing is spared: a layer already known to be unread — its tar broke — is not decompressed
+to its end, since no diff ID will be made of it. The stored bytes are still read and hashed.
+
+This is the one place the round leaves a hostile image an effect, and it is left on purpose,
+as the design decided. A budget on decoded bytes, or on the ratio, would end it and would
+refuse honest layers of zeros; whether that trade is wanted is a decision for the project's
+owner, not one to take inside a change whose design says otherwise. It is raised in the
+round's report.
+
+### ZS7 — The fixture writes real zstd, and the unread layer is a damaged one
+
+**Decided (D6, D7):** `fixture.Layer.Zstd` writes a real stream with the library's encoder, as
+a stream of windowed frames, the way BuildKit writes one; its diff ID is still computed from
+the tar, so a test that sees `Verified` has seen decode and hash together. `fixture.Layer.Damaged`
+is the layer the desk cannot read: the gzip media type, gzip's magic number, a compression
+method gzip does not have, then the tar. Every test that used zstd to mean "unread" now uses
+it, and each view gained a test of a zstd image that is read: forensics, the listing, the
+package join, Files, Packages, Layers, Changes, and the fake daemon's export.
+
+The window, the skippable frame and the streams that do not decode are tested on frames built
+by hand — a six-byte header that asks for 128 MiB among them — not on the fixture, whose
+streams are always good.
+
+### ZS8 — The sandbox's zstd and damaged images have a seeder of their own
+
+The design says the Changes and Layers seeders gain a readable zstd case and keep a damaged
+one, "so both outcomes stay visible in the sandbox". `SeedChanges` does exactly that:
+`zstd-svc` now has two zstd builds that compare, and `damaged-svc` is refused.
+
+**Decided:** for images, the two — `acme/zstd-app:1`, the demo's package image with every
+layer zstd, and `acme/damaged-app:1`, the same with its last layer damaged — are added by
+`SeedCompressed`, which `fake-dockerd -layers` (and so `make sandbox`) calls beside
+`SeedLayers`, not by `SeedLayers` itself. `SeedLayers` is what the Layers tests count against
+("the layers of 17 other images", 18 histories); with two more images there, three Layers
+tests failed on counts that are not about compression, and the recorded Layers screens would
+have changed with them. The outcome the
+design asks for is the same: both are in the sandbox. **Cost:** a test that wants them calls
+a second seeder.
+
+### ZS9 — An independent review, before calling it done
+
+As LY23 did, the change was read by a separate pass that was given the code, the tests and the
+spec — not this record — and asked to demonstrate, on untrusted bytes: memory beyond the
+window, leaked goroutines, library or archive text in a report, a layer wrongly called read or
+verified, a sniff that misfiles a blob, writes to the terminal from the library, unsafe integer
+conversions, a `recover` that hides something, time without bound, and tests that pass with the
+feature broken. It ran its probes as overlays, outside the tree. **It found no vulnerability
+that breaks an invariant of the analysis**: the window is refused before it is allocated, for
+windowed and one-segment frames alike; no goroutine is started; the library prints nothing; no
+reader's error text reaches a reason; a truncated, trailing or failed-checksum stream is never
+verified; cancellation took 12 µs inside a 128 GiB stream. What it found, and what was done:
+
+| # | Finding | What was done |
+| --- | --- | --- |
+| 1 | Medium: decoded size, and so time, is bounded only by cancellation; 65 kB decoded to 2 GiB in 10.6 s, and a damaged tar was still decoded to its end | the design's choice (ZS6), kept and reported to the owner; the needless half is gone — an unread layer is no longer decompressed further |
+| 2 | Low: three damaged frames with a 1 KiB window were said to need a window above 64 MiB | the refused header is read again (ZS3); `TestZstdWindowBoundIsSaid` holds two of the three, and a second frame above the bound |
+| 3 | Low: a decoder per blob allocated a window per blob — 20 GB for 300 nine-byte blobs | one decoder an archive (ZS2); `TestZstdDecoderIsOnePerArchive` |
+| 4 | Low: the `recover` also caught panics from beneath the decoder, and the analysis read on from a lost place | only the decoder's own (ZS4); `TestZstdDecoderFaultCostsOneLayer` |
+| 5 | Low: the through-`Analyse` half of the cancellation test cancelled inside the first, uncompressed layer | it now cancels on the read that delivers a 32 kB stream of a gibibyte, and must end within a second |
+| 6 | Nit: an uncompressed tar whose first entry is named `P*M\x18…` is taken for zstd | left: it was already so for a name that begins with gzip's or zstd's magic, the layer is reported unread and nothing is claimed of it; only a hostile image has such a name |
+| 7 | Nit: two tests set `Zstd` without clearing `Gzip`, which wins, and did not assert the compression | both now clear it and assert it |
+
+Each fix was then checked the way the first version's guards were: the guard removed, and the
+test seen to fail. Twelve guards in all, each caught.
+
+Not verified by the review, and still so: that no library message reaches a *job record* is
+held for the report and its notes; no test reads the job's text for it. The job says the
+desk's own words about the read, and a layer's reason reaches it only through the report.
+
+### ZS10 — Round thirty-one: what was run
+
+See docs/TESTING.md, round thirty-one. No real daemon was read or asked anything in this
+round. The suites were run with `TMPDIR=/tmp`: the session's own temporary directory is 108
+characters long, which is the limit of a unix socket's path, so every test that starts the
+fake daemon fails there with `bind: invalid argument`, before and after the change; four tests
+also assume the default directory. With it, the untouched tree and the changed tree both pass.

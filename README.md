@@ -268,7 +268,10 @@ accepts no key but `q` — nothing can be acted on that is not on screen.
 Images › **Findings** reads the image's own archive — the stream `docker save` writes, asked
 for with a GET (`/images/get?names=…&platform=…`) — and reports what is inside it, joined with
 what the daemon runs from it now. Nothing is written to disk while it reads (`w` exports the
-report, when you ask); every buffer is bounded.
+report, when you ask); every buffer is bounded. Layers stored **gzip or zstd** are decompressed
+as they stream, and each is checked against the config's `diff_id`. A layer that does not
+decompress — or a zstd layer whose frames ask for a window above 64 MiB — is reported as not
+read, with the reason, and the layers beside it are read in full.
 
 ```
  26 findings · by layer · 4 layers · 79.0kB · oci · linux/amd64
@@ -451,7 +454,7 @@ made — nothing is requested, and the archive is not read again.
   **not checkable** — every other ecosystem, a package without a purl, and anything whose other
   side cannot be read, with the reason on the row. Nothing is called undeclared on the strength
   of a list that was cut short.
-- **Unknowns are said.** A zstd layer, a deleted database, a damaged or Berkeley DB rpm database,
+- **Unknowns are said.** A layer that does not decompress, a deleted database, a damaged or Berkeley DB rpm database,
   a non-empty write-ahead log: what is installed is *unknown*, with the reason, in the header —
   never an empty list. Bounds: 20,000 declared, 10,000 installed, 64 MiB for an rpm database,
   8 MiB for a text database; when one is hit, the header says so.
@@ -975,9 +978,10 @@ contradiction**: layers overlap, and the daemon counts what a later layer replac
 **Bounds, stated.** At most **200,000 entries**, 4 KiB a path (Linux's `PATH_MAX`) and 48 MB of
 path text are kept. The header says how many were indexed of how many were seen
 ("200,000 entries indexed of 812,431 seen") and which bound dropped the rest; while the index
-is cut, the filter says it may miss a path the image holds. A **zstd-compressed layer cannot be
-read** — the desk carries no zstd decoder — and the header names it: no row is drawn, and no
-path is said to be absent, on its account.
+is cut, the filter says it may miss a path the image holds. Gzip and zstd layers are read alike.
+A **layer that cannot be read** — its bytes do not decompress, its tar is damaged, or it is a
+zstd layer asking for a window above 64 MiB — is named in the header with the reason: no row is
+drawn, and no path is said to be absent, on its account.
 
 **Moving.** `↑` `↓` `PgUp` `PgDn` `g` `G` move; `→` or `Enter` opens a directory (on a
 container, `Enter` on a regular file reads it: see below), `←` closes it
@@ -1811,8 +1815,10 @@ Good to know:
   never asks a registry. No file-level difference is made — a layer's build instruction says
   what it changed. Environment variables are compared by name only.
 - Findings do not consult a vulnerability database: Go module versions are listed, not judged.
-  zstd-compressed layers cannot be walked (the standard library has no decoder) and are
-  reported as unreadable. Stack canaries are judged only for dynamically linked executables.
+  Gzip and zstd layers are both read; a layer that does not decompress, and a zstd layer whose
+  frames declare a window above 64 MiB (`zstd --long=27` and above), are reported as unreadable.
+  What a layer decompresses to is not bounded — a layer may honestly be large — so a small
+  hostile layer can take long to read; nothing of it is held, and `c` cancels. Stack canaries are judged only for dynamically linked executables.
 - Repository (`B`): no search, no `_catalog`, nothing from `hub.docker.com` — one named
   repository at a time, from its registry's `tags/list`. At most 1000 tags are held, the first
   in the registry's own order; the order shown is text order, never date. A registry that pages
@@ -1824,7 +1830,7 @@ Good to know:
   reader (below) is the one on-request read. A container's side is the daemon's change list
   over its image's tree: a changed file's own size and what an added directory holds are not
   read. Nothing is compared between a container and its image beyond what the daemon lists.
-  The index keeps at most 200,000 entries; zstd layers are named as unread.
+  The index keeps at most 200,000 entries; a layer that does not decompress is named as unread.
 - The reader (`Enter` on a container's regular file): one file at a time, its first 1 MiB,
   10,000 lines and 2 KiB a line, as text. No image file is read. No hex view, no editor, no
   search, no export or copy of what is shown, no following a symlink, no device, FIFO or
@@ -1836,8 +1842,8 @@ Good to know:
 - Packages: only dpkg, apk and rpm databases are read as the installed side — not npm, pip or
   Go modules, whose SBOM entries are "not checkable". rpm is read from `rpmdb.sqlite` only (rpm
   4.16 and later); an older Berkeley DB or SUSE's NDB database is reported as unknown, as is one
-  with a non-empty write-ahead log. With zstd layers, the installed side is unknown and the SBOM
-  is still listed. Only the first SBOM attestation of an image is compared.
+  with a non-empty write-ahead log. A database in a zstd layer is read like one in a gzip layer;
+  when a layer does not decompress, the installed side is unknown and the SBOM is still listed. Only the first SBOM attestation of an image is compared.
 
 ## Trying it safely
 
@@ -1860,7 +1866,10 @@ arm64-only `3.29.0-rc.1` among them) and three local images of it, so `B` on
 `acme/steps:1` and its base `acme/steps-base:1`: a history of eight steps for five layers, three
 of them config only, a sealed build argument, the base layer shared at the same depth and an
 empty layer shared at different ones, with daemon sizes that do not bind by counting, so the
-tab shows `?` until the archive is read — plus, for Files (`F`),
+tab shows `?` until the archive is read, and beside them `acme/zstd-app:1`, whose four layers
+are all **zstd-compressed** and read like any others (Findings, Packages, Layers and Files show
+what they hold), and `acme/damaged-app:1`, whose last layer does not decompress and is named as
+not read — plus, for Files (`F`),
 `nginx:1.27`, whose archive has a deep tree, a file a later layer replaces, a whiteout, an opaque
 directory, a symlink, a hard link, a device, a FIFO, a traversal-shaped name and a **hostile name**
 (an ANSI colour, a newline and a byte that is not UTF-8, drawn escaped), and `shop-web-1`, made

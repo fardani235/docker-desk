@@ -2,6 +2,7 @@ package ui
 
 import (
 	"archive/tar"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -320,22 +321,71 @@ func TestFilesFilterShowsAncestorsAndClearsOntoThePath(t *testing.T) {
 	}
 }
 
+// TestFilesShowAZstdLayer: a zstd layer is read and merged like any other —
+// its paths are rows, attributed to it, and no layer is called unread.
+func TestFilesShowAZstdLayer(t *testing.T) {
+	b := newBench(t, benchOpts{seed: func(s *fakeengine.Server) {
+		s.SeedDemo()
+		img := fixture.DemoFiles("nginx:1.27")
+		for i := range img.Layers {
+			img.Layers[i].Gzip, img.Layers[i].Zstd = false, true
+		}
+		built := fixture.OCI(img)
+		// The view shows no compression: that every layer is zstd is held
+		// here, on the manifest the daemon will serve.
+		if !bytes.Contains(built.Archive, []byte("tar+zstd")) || bytes.Contains(built.Archive, []byte("tar+gzip")) || bytes.Contains(built.Archive, []byte(`layer.v1.tar"`)) {
+			panic("the fixture's layers are not all zstd")
+		}
+		s.SetImageArchive("nginx:1.27", built.Archive)
+	}})
+	b.openFilesOn(KindImages, "nginx:1.27")
+	b.readArchive()
+	if u := b.m.filesBase().Unread; len(u) != 0 {
+		t.Fatalf("layers called unread: %+v", u)
+	}
+	for _, no := range []string{"zstd", "does not decompress", "was not read", "no path is shown, or said to be", "may miss"} {
+		b.notSee(no)
+	}
+	// A path only layer 2 wrote, and one layer 3 wrote over layer 2's.
+	b.filesGo("/etc/nginx/nginx.conf")
+	if row := b.lineWith("nginx.conf"); !strings.Contains(row, "L2 ") || strings.Contains(row, "L2?") {
+		t.Fatalf("a zstd layer's path is not attributed to it: %q", row)
+	}
+	b.see("layer      2 of 3")
+	b.notSee("unsure")
+	b.filesGo("/usr/share/nginx/html/index.html")
+	if row := b.lineWith("index.html"); !strings.Contains(row, "L3 ") || strings.Contains(row, "L3?") {
+		t.Fatalf("the last writer of a path: %q", row)
+	}
+	// What layer 2 removed and hid is gone, as in a gzip image.
+	if v, _ := b.m.filesView(); v.Has("/var/lib/apt/lists/deb.debian.org_bookworm_InRelease") || v.Has("/var/cache/apt/archives/base-files_12.4.deb") {
+		t.Fatal("a path a zstd layer removed is still a row")
+	}
+	b.filesGo("/etc/passwd")
+	if row := b.lineWith("passwd"); !strings.Contains(row, "L1 ") || strings.Contains(row, "L1?") {
+		t.Fatalf("a path below read layers is unsure: %q", row)
+	}
+	b.keys("/")
+	b.typeText("nginx")
+	b.notSee("the filter may miss a path the image holds")
+}
+
 func TestFilesFilterSaysItMayMiss(t *testing.T) {
 	b := newBench(t, benchOpts{seed: func(s *fakeengine.Server) {
 		s.SeedDemo()
 		img := fixture.DemoFiles("nginx:1.27")
-		img.Layers[1].Zstd = true
+		img.Layers[1].Damaged = true
 		s.SetImageArchive("nginx:1.27", fixture.OCI(img).Archive)
 	}})
 	b.openFilesOn(KindImages, "nginx:1.27")
 	b.readArchive()
-	b.see("layer 2: the layer is zstd-compressed", "no path is shown, or said to be")
+	b.see("layer 2: the layer is marked gzip but does not decompress", "no path is shown, or said to be")
 	// What layer 1 wrote may have been replaced or removed by layer 2.
 	b.filesGo("/etc/passwd")
 	if row := b.lineWith("passwd"); !strings.Contains(row, "L1?") {
 		t.Fatalf("attribution not marked unsure: %q", row)
 	}
-	b.see("layer      1 of 3", "unsure     layer 2 was not read (the layer is zstd-compressed")
+	b.see("layer      1 of 3", "unsure     layer 2 was not read (the layer is marked gzip but does not decompress")
 	b.filesGo("/docker-entrypoint.sh")
 	if row := b.lineWith("docker-entrypoint.sh"); !strings.Contains(row, "L3 ") || strings.Contains(row, "L3?") {
 		t.Fatalf("a path above every unread layer is certain: %q", row)

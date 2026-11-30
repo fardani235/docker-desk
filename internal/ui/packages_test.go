@@ -224,13 +224,55 @@ func TestPackagesViewInReadOnlyMode(t *testing.T) {
 	_ = before
 }
 
-// TestZstdImageBrowsesItsSBOM: the layers cannot be read, so what is
+// TestZstdImageJoinsItsSBOM: the database sits in a zstd layer; it is read,
+// so the installed side is known and the join runs as for a gzip image.
+func TestZstdImageJoinsItsSBOM(t *testing.T) {
+	declared := []fixture.Pkg{{Name: "libc6", Version: "2.36-9"}, {Name: "openssl", Version: "3.0.15"}, {Name: "left-pad", Version: "1.3.0", PURL: "pkg:npm/left-pad@1.3.0"}}
+	installed := []fixture.Pkg{declared[0], {Name: "openssl", Version: "3.0.16"}, {Name: "curl", Version: "8.5.0"}}
+	img := fixture.Image{
+		Cmd: []string{"/bin/sh"}, RepoTags: []string{"python:3.12-slim"},
+		Layers: []fixture.Layer{{CreatedBy: "ADD rootfs /", Zstd: true, Files: []fixture.File{{Path: "var/lib/dpkg/status", Body: fixture.DpkgStatus(installed)}}}},
+		SBOM:   true, SBOMDoc: fixture.SPDX("debian", declared),
+	}
+	b := newBench(t, benchOpts{width: 80, height: 24, seed: func(s *fakeengine.Server) {
+		s.SeedDemo()
+		s.SetImageArchive("python:3.12-slim", fixture.OCI(img).Archive)
+	}})
+	rep := b.openPackages("python:3.12-slim")
+	if l := rep.Layers[0]; l.Compression != "zstd" || !l.Verified || l.Unreadable != "" {
+		t.Fatalf("the layer: %+v", l)
+	}
+	for _, no := range []string{"could not be read", "unknown", "does not decompress"} {
+		b.notSee(no)
+	}
+	b.assertFrameGeometry()
+	states := map[string]forensics.PkgState{}
+	for _, r := range forensics.JoinPackages(rep.Packages) {
+		states[r.Name()] = r.State
+	}
+	want := map[string]forensics.PkgState{
+		"libc6": forensics.StateBoth, "openssl": forensics.StateDiffers,
+		"curl": forensics.StateUndeclared, "left-pad": forensics.StateUncheckable,
+	}
+	for name, st := range want {
+		if states[name] != st {
+			t.Errorf("%s: %s, want %s (all: %v)", name, states[name], st, states)
+		}
+	}
+	b.see("1 both · 1 version differs · 1 undeclared · 1 not checkable")
+	b.keys("j")
+	b.see("libc6", "openssl", "curl")
+	b.keys("g")
+	b.see("SBOM       SPDX-2.3 · 3 packages")
+}
+
+// TestDamagedImageBrowsesItsSBOM: the layers cannot be read, so what is
 // installed is unknown, and said; the SBOM's list is still there.
-func TestZstdImageBrowsesItsSBOM(t *testing.T) {
+func TestDamagedImageBrowsesItsSBOM(t *testing.T) {
 	declared := []fixture.Pkg{{Name: "libc6", Version: "2.36-9"}, {Name: "openssl", Version: "3.0.15"}, {Name: "left-pad", Version: "1.3.0", PURL: "pkg:npm/left-pad@1.3.0"}}
 	img := fixture.Image{
 		Cmd: []string{"/bin/sh"}, RepoTags: []string{"python:3.12-slim"},
-		Layers: []fixture.Layer{{CreatedBy: "ADD rootfs /", Zstd: true, Files: []fixture.File{{Path: "var/lib/dpkg/status", Body: fixture.DpkgStatus(declared[:2])}}}},
+		Layers: []fixture.Layer{{CreatedBy: "ADD rootfs /", Damaged: true, Files: []fixture.File{{Path: "var/lib/dpkg/status", Body: fixture.DpkgStatus(declared[:2])}}}},
 		SBOM:   true, SBOMDoc: fixture.SPDX("debian", declared),
 	}
 	b := newBench(t, benchOpts{width: 80, height: 24, seed: func(s *fakeengine.Server) {
@@ -238,7 +280,7 @@ func TestZstdImageBrowsesItsSBOM(t *testing.T) {
 		s.SetImageArchive("python:3.12-slim", fixture.OCI(img).Archive)
 	}})
 	b.openPackages("python:3.12-slim")
-	b.see("dpkg, apk and rpm unknown: layer 1 could not be read", "zstd", "3 not checkable")
+	b.see("dpkg, apk and rpm unknown: layer 1 could not be read", "does not decompress", "3 not checkable")
 	b.keys("j") // the header first; then the list
 	b.see("libc6", "left-pad")
 	b.notSee("undeclared")

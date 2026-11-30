@@ -238,21 +238,45 @@ func TestInstructionByLayer(t *testing.T) {
 	}
 }
 
-// TestListingNamesAZstdLayer is task 1.5: the layer the desk cannot decode
-// yields no entry and is named, and every other layer is complete.
-func TestListingNamesAZstdLayer(t *testing.T) {
+// TestListingReadsAZstdLayer: a zstd layer's headers are listed like a
+// gzip layer's, and no layer is named as unread.
+func TestListingReadsAZstdLayer(t *testing.T) {
 	img := fixture.Image{Layers: []fixture.Layer{
 		{Files: []fixture.File{{Path: "etc/os-release", Body: []byte("ID=demo")}}},
-		{Zstd: true, Files: []fixture.File{{Path: "opt/app/run", Body: []byte("x")}}},
+		{Zstd: true, Delete: []string{"etc/os-release"}, Files: []fixture.File{{Path: "opt/app/run", Body: []byte("x"), Mode: 0o755}}},
 		{Gzip: true, Files: []fixture.File{{Path: "opt/app/config", Body: []byte("y")}, {Path: "opt/app/data", Body: []byte("z")}}},
 	}}
 	l := analyse(t, fixture.OCI(img), Options{Mode: ModeFiles}).Files
+	if un := l.Unread(); len(un) != 0 {
+		t.Fatalf("unread: %+v", un)
+	}
+	z := l.Layers[1]
+	if len(z.Entries) != 1 || z.Entries[0].Path != "/opt/app/run" || z.Entries[0].Size != 1 || z.Entries[0].Mode&0o777 != 0o755 {
+		t.Fatalf("the zstd layer's entries: %+v", z.Entries)
+	}
+	if len(z.Whiteouts) != 1 || z.Whiteouts[0] != "/etc/os-release" {
+		t.Errorf("the zstd layer's whiteouts: %v", z.Whiteouts)
+	}
+	if len(l.Layers[0].Entries) != 1 || len(l.Layers[2].Entries) != 2 {
+		t.Fatalf("other layers: %v / %v", names(l.Layers[0].Entries), names(l.Layers[2].Entries))
+	}
+}
+
+// TestListingNamesADamagedLayer is task 1.5: the layer the desk cannot
+// decode yields no entry and is named, and every other layer is complete.
+func TestListingNamesADamagedLayer(t *testing.T) {
+	img := fixture.Image{Layers: []fixture.Layer{
+		{Files: []fixture.File{{Path: "etc/os-release", Body: []byte("ID=demo")}}},
+		{Damaged: true, Files: []fixture.File{{Path: "opt/app/run", Body: []byte("x")}}},
+		{Zstd: true, Files: []fixture.File{{Path: "opt/app/config", Body: []byte("y")}, {Path: "opt/app/data", Body: []byte("z")}}},
+	}}
+	l := analyse(t, fixture.OCI(img), Options{Mode: ModeFiles}).Files
 	un := l.Unread()
-	if len(un) != 1 || un[0].Index != 2 || !strings.Contains(un[0].Unread, "zstd") {
+	if len(un) != 1 || un[0].Index != 2 || !strings.Contains(un[0].Unread, "marked gzip but does not decompress") {
 		t.Fatalf("unread: %+v", un)
 	}
 	if len(l.Layers[1].Entries) != 0 {
-		t.Fatalf("the zstd layer yielded entries: %v", names(l.Layers[1].Entries))
+		t.Fatalf("the damaged layer yielded entries: %v", names(l.Layers[1].Entries))
 	}
 	if len(l.Layers[0].Entries) != 1 || len(l.Layers[2].Entries) != 2 {
 		t.Fatalf("other layers: %v / %v", names(l.Layers[0].Entries), names(l.Layers[2].Entries))

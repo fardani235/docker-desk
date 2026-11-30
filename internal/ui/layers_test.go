@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"archive/tar"
 	"fmt"
 	"os"
 	"strings"
@@ -502,8 +503,15 @@ func TestLayersBlockForALayerAConfigStepAndAnUnreadLayer(t *testing.T) {
 		layersSeed(s)
 		z := builtImage(3, 4)
 		z.Layers[2].Zstd = true
+		z.Layers[2].Delete = []string{"opt/f01"}
+		z.Layers[2].Files = append(z.Layers[2].Files, fixture.File{Path: "opt/data/", Type: tar.TypeDir},
+			fixture.File{Path: "opt/data/zeros", Body: make([]byte, 100_000)})
 		id := s.AddImage(0, time.Hour, "built/zstd:1")
 		s.SetImageFixture(id, z, 1_000_000, 2_000_000, 3_000_000)
+		d := builtImage(3, 4)
+		d.Layers[2].Damaged = true
+		id = s.AddImage(0, time.Hour, "built/damaged:1")
+		s.SetImageFixture(id, d, 1_000_000, 2_000_000, 3_000_000)
 	}, width: 170, height: 60})
 	b.exportHome()
 	b.openLayers(fakeengine.LayersApp)
@@ -534,17 +542,40 @@ func TestLayersBlockForALayerAConfigStepAndAnUnreadLayer(t *testing.T) {
 		}
 	}
 
-	// A layer the archive could not walk: said, with the reason, and no
-	// file count or archive byte figure claimed for it.
+	// A zstd layer: walked like any other — what it wrote and deleted, both
+	// byte figures, and that the archive stores it as zstd.
 	b.m.focus = PaneList
 	b.selectRow("built/zstd:1")
 	b.m.focus = PaneDetails
-	b.waitReport()
+	rep := b.waitReport()
+	zl := rep.Layers[2]
+	if zl.Compression != "zstd" || !zl.Verified || zl.Stored <= 0 || zl.Stored >= zl.Size {
+		t.Fatalf("the zstd layer: %+v", zl)
+	}
 	b.keys("G")
-	b.seeFlat("4 of 4 · made layer L3 of 3", "wrote not known: the layer could not be walked:")
+	b.seeFlat("4 of 4 · made layer L3 of 3",
+		"3.0MB (the daemon's history) · its files hold "+humanBytes(zl.Size)+" · the archive stores "+humanBytes(zl.Stored)+" (zstd)",
+		"wrote 2 files · 1 directory · deleted 1 path · 0 opaque directories",
+		"matches the config's diff_id")
 	d = b.details()
 	block = d[strings.Index(d, "4 of 4"):]
-	for _, no := range []string{"its files hold", "the archive stores", " files ·"} {
+	for _, no := range []string{"not known", "could not be walked", "does not decompress"} {
+		if strings.Contains(block, no) {
+			t.Errorf("a zstd layer's block says %q:\n%s", no, block)
+		}
+	}
+
+	// A layer the archive could not walk: said, with the reason, and no
+	// file count or archive byte figure claimed for it.
+	b.m.focus = PaneList
+	b.selectRow("built/damaged:1")
+	b.m.focus = PaneDetails
+	b.waitReport()
+	b.keys("G")
+	b.seeFlat("4 of 4 · made layer L3 of 3", "wrote not known: the layer could not be walked: the layer is marked gzip but does not decompress")
+	d = b.details()
+	block = d[strings.Index(d, "4 of 4"):]
+	for _, no := range []string{"its files hold", "the archive stores", " files ·", "(zstd)", "(gzip)"} {
 		if strings.Contains(block, no) {
 			t.Errorf("an unread layer's block claims %q:\n%s", no, block)
 		}

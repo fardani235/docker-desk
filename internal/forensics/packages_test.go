@@ -212,15 +212,57 @@ func TestBoundsAreSaid(t *testing.T) {
 	}
 }
 
-// TestZstdImage: no layer can be read, so what is installed is unknown;
-// the SBOM half is still there to browse.
+// TestZstdImage: the database sits in a zstd layer, and is read from it
+// like from any other: dpkg's packages are known and joined with the SBOM's.
 func TestZstdImage(t *testing.T) {
 	img := debImage(pkgs(3), fixture.SPDX("debian", pkgs(3)))
 	img.Layers[0].Zstd = true
 	rep := analyse(t, fixture.OCI(img), Options{})
+	if l := rep.Layers[0]; l.Compression != "zstd" || !l.Verified {
+		t.Fatalf("layer: %+v", l)
+	}
+	deb := dbOf(t, rep, "deb")
+	if deb.State != DBRead || deb.Path != "/var/lib/dpkg/status" || deb.Layer != 1 || deb.Total != 3 || deb.Unknown != "" {
+		t.Fatalf("dpkg side: state %d path %q layer %d total %d (%s)", deb.State, deb.Path, deb.Layer, deb.Total, deb.Unknown)
+	}
+	for _, eco := range []string{"apk", "rpm"} {
+		if d := dbOf(t, rep, eco); d.State != DBAbsent {
+			t.Errorf("%s: state %d (%s)", eco, d.State, d.Unknown)
+		}
+	}
+	if sb := rep.Packages.SBOM; !sb.Known() || len(sb.Packages) != 3 {
+		t.Fatalf("SBOM side: %+v", sb)
+	}
+	rows := JoinPackages(rep.Packages)
+	if len(rows) != 3 {
+		t.Fatalf("rows: %+v", rows)
+	}
+	for _, r := range rows {
+		if r.State != StateBoth || r.Declared == nil || r.Installed == nil {
+			t.Errorf("%s: %s (%s)", r.Name(), r.State, r.Why)
+		}
+	}
+	// The join is a real one: a package the SBOM does not list is found.
+	img = debImage(pkgs(4), fixture.SPDX("debian", pkgs(3)))
+	img.Layers[0].Zstd = true
+	rep = analyse(t, fixture.OCI(img), Options{})
+	if n := PkgCounts(JoinPackages(rep.Packages)); n[StateBoth] != 3 || n[StateUndeclared] != 1 {
+		t.Errorf("with one undeclared package: %v", n)
+	}
+	if len(find(rep, "supply.undeclared", "")) == 0 {
+		t.Errorf("no finding for the undeclared package:\n%s", dump(rep))
+	}
+}
+
+// TestDamagedImage: no layer can be read, so what is installed is unknown;
+// the SBOM half is still there to browse.
+func TestDamagedImage(t *testing.T) {
+	img := debImage(pkgs(3), fixture.SPDX("debian", pkgs(3)))
+	img.Layers[0].Damaged = true
+	rep := analyse(t, fixture.OCI(img), Options{})
 	for _, eco := range []string{"deb", "apk", "rpm"} {
 		d := dbOf(t, rep, eco)
-		if d.State != DBUnknown || !strings.Contains(d.Unknown, "zstd") {
+		if d.State != DBUnknown || !strings.Contains(d.Unknown, "marked gzip but does not decompress") {
 			t.Errorf("%s: state %d %q", eco, d.State, d.Unknown)
 		}
 	}

@@ -11,6 +11,8 @@ import (
 	"path"
 	"strings"
 	"sync/atomic"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 // Limits bound every buffer the analysis holds. What a bound cuts off is
@@ -54,6 +56,11 @@ type Limits struct {
 	FileEntries int
 	FilePath    int
 	FileText    int64
+
+	// ZstdWindow bounds the window a zstd layer's frames may ask for, and
+	// with it the decoder's memory; a layer asking for more is not read.
+	// A zero value takes the default.
+	ZstdWindow int64
 }
 
 // DefaultLimits are the bounds the desk uses.
@@ -83,6 +90,8 @@ func DefaultLimits() Limits {
 		FileEntries: 200_000,
 		FilePath:    4096,
 		FileText:    48 << 20,
+
+		ZstdWindow: 64 << 20,
 	}
 }
 
@@ -162,6 +171,9 @@ func Analyse(ctx context.Context, r io.Reader, opts Options, progress func(Progr
 	if opts.Limits.FileText == 0 {
 		opts.Limits.FileText = def.FileText
 	}
+	if opts.Limits.ZstdWindow <= 0 {
+		opts.Limits.ZstdWindow = def.ZstdWindow
+	}
 	defer func() {
 		// A malformed archive must fail the analysis, not the desk — and
 		// a panic's text could quote the bytes being read, so it is not
@@ -171,6 +183,7 @@ func Analyse(ctx context.Context, r io.Reader, opts Options, progress func(Progr
 		}
 	}()
 	a := newAnalyser(ctx, opts, progress)
+	defer a.zstdClose()
 	if err := a.read(r); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -208,6 +221,8 @@ type analyser struct {
 	dbUsed int                 // database records kept across all layers
 
 	files *fileBounds // the Files listing's counts; nil in ModeFindings
+
+	zdec *zstd.Decoder // reused: the one zstd decoder (zstd.go); nil until a zstd layer
 }
 
 func newAnalyser(ctx context.Context, opts Options, progress func(Progress)) *analyser {
@@ -421,7 +436,7 @@ func (a *analyser) blob(name string, size int64, r io.Reader) error {
 	switch {
 	case len(peek) >= 2 && peek[0] == 0x1f && peek[1] == 0x8b:
 		return a.layer(name, size, br, "gzip")
-	case len(peek) >= 4 && string(peek[:4]) == "\x28\xb5\x2f\xfd":
+	case zstdMagic(peek):
 		return a.layer(name, size, br, "zstd")
 	case len(peek) >= 262 && string(peek[257:262]) == "ustar":
 		return a.layer(name, size, br, "none")
@@ -432,6 +447,17 @@ func (a *analyser) blob(name string, size int64, r io.Reader) error {
 	}
 	_, err := io.Copy(io.Discard, br)
 	return err
+}
+
+// zstdMagic reports a blob that begins with a zstd frame: a data frame
+// (0xFD2FB528), or one of the sixteen skippable frames (0x184D2A50 to
+// 0x184D2A5F) a writer may put before it. Both are little endian.
+func zstdMagic(b []byte) bool {
+	if len(b) < 4 {
+		return false
+	}
+	return string(b[:4]) == zstdFrameMagic ||
+		(b[0]&0xf0 == 0x50 && string(b[1:4]) == "\x2a\x4d\x18")
 }
 
 func firstNonSpace(b []byte) byte {

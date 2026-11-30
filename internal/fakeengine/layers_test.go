@@ -1,10 +1,14 @@
 package fakeengine
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/fardani235/docker-desk/internal/forensics"
 )
 
 type historyItem struct {
@@ -116,5 +120,74 @@ func TestImageHistoryOverride(t *testing.T) {
 	}
 	if s.SetImageHistory("absent:1") {
 		t.Error("an unknown image was given a history")
+	}
+}
+
+// export is what GET /images/{ref}/get serves.
+func export(t *testing.T, s *Server, ref string) []byte {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1.48/images/"+ref+"/get", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("export %s: %d %s", ref, rec.Code, rec.Body)
+	}
+	return rec.Body.Bytes()
+}
+
+// TestSeedCompressedServesAZstdAndADamagedImage: what the sandbox shows of
+// compressed layers. The zstd image's archive is read through the decoder
+// to the same packages and layers as the gzip demo it is made from; the
+// damaged image has the one layer no decoder accepts, and SeedLayers'
+// images are as they were.
+func TestSeedCompressedServesAZstdAndADamagedImage(t *testing.T) {
+	s := New()
+	s.SeedLayers()
+	before := len(s.images)
+	s.SeedCompressed()
+	if got := len(s.images) - before; got != 2 {
+		t.Fatalf("SeedCompressed added %d images, want 2", got)
+	}
+	analyse := func(ref string) *forensics.Report {
+		t.Helper()
+		id, _, _ := inspectDiffIDs(t, s, ref)
+		rep, err := forensics.Analyse(context.Background(), bytes.NewReader(export(t, s, ref)), forensics.Options{ImageID: id, Ref: ref, Mode: forensics.ModeBoth}, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", ref, err)
+		}
+		return rep
+	}
+	z := analyse(CompressedZstd)
+	if len(z.Layers) == 0 || len(z.Files.Unread()) != 0 {
+		t.Fatalf("zstd image: %d layers, unread %+v", len(z.Layers), z.Files.Unread())
+	}
+	_, diffIDs, _ := inspectDiffIDs(t, s, CompressedZstd)
+	for i, l := range z.Layers {
+		if l.Compression != "zstd" || !l.Verified || l.Unreadable != "" || l.DiffID != diffIDs[i] {
+			t.Errorf("zstd image layer %d: %+v (the daemon says %s)", l.Index, l, diffIDs[i])
+		}
+	}
+	installed := 0
+	for _, db := range z.Packages.DBs {
+		if db.State == forensics.DBUnknown {
+			t.Errorf("zstd image: %s is unknown (%s)", db.Manager, db.Unknown)
+		}
+		installed += db.Total
+	}
+	if installed == 0 || len(z.Findings) == 0 {
+		t.Errorf("zstd image: %d installed packages, %d findings", installed, len(z.Findings))
+	}
+
+	d := analyse(CompressedDamaged)
+	last := d.Layers[len(d.Layers)-1]
+	if last.Unreadable != "the layer is marked gzip but does not decompress" || last.Verified {
+		t.Errorf("damaged image's last layer: %+v", last)
+	}
+	if un := d.Files.Unread(); len(un) != 1 || un[0].Index != len(d.Layers) {
+		t.Errorf("damaged image: unread %+v", un)
+	}
+	for _, l := range d.Layers[:len(d.Layers)-1] {
+		if l.Unreadable != "" || !l.Verified {
+			t.Errorf("damaged image layer %d: %+v", l.Index, l)
+		}
 	}
 }

@@ -149,8 +149,8 @@ func TestMerge(t *testing.T) {
 // TestMergeNamesAreKeptUnderTheRoot: a name shaped like a traversal is a
 // name in the tree, under the directory the archive places it in.
 func TestUnsureAboveAnUnreadLayer(t *testing.T) {
-	ix := Merge([]forensics.LayerFiles{layer(file("/a", 1)), {Unread: "zstd"}, layer(file("/b", 1))})
-	if u := ix.Unsure(1); len(u) != 1 || u[0].Layer != 2 || u[0].Reason != "zstd" {
+	ix := Merge([]forensics.LayerFiles{layer(file("/a", 1)), {Unread: "does not decompress"}, layer(file("/b", 1))})
+	if u := ix.Unsure(1); len(u) != 1 || u[0].Layer != 2 || u[0].Reason != "does not decompress" {
 		t.Fatalf("layer 1: %+v", u)
 	}
 	if u := ix.Unsure(3); len(u) != 0 {

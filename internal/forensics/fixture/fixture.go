@@ -24,6 +24,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 // File is one entry of a layer.
@@ -51,10 +53,14 @@ type Layer struct {
 	// Gzip compresses the layer blob (OCI layout only; the legacy layout
 	// always stores layers uncompressed, as the daemon does).
 	Gzip bool
-	// Zstd stores the layer as a blob that starts with zstd's magic number
-	// (OCI layout only). The rest is not real zstd: the analyser does not
-	// decode zstd, and the blob only has to be recognised as one.
+	// Zstd compresses the layer blob with zstd, as a stream of windowed
+	// frames the way containerd and BuildKit write one (OCI layout only).
 	Zstd bool
+	// Damaged stores the layer as a blob no decoder accepts: the gzip
+	// media type and gzip's magic number, followed by bytes that are not a
+	// gzip stream (OCI layout only). It is the layer the desk cannot read;
+	// it wins over Gzip and Zstd.
+	Damaged bool
 	// CreatedBy is the history entry that produced the layer.
 	CreatedBy string
 }
@@ -213,6 +219,29 @@ func gz(b []byte) []byte {
 	_, _ = zw.Write(b)
 	_ = zw.Close()
 	return buf.Bytes()
+}
+
+// zst compresses b as a zstd stream. No test may depend on the compressed
+// bytes: they can differ between versions of the encoder.
+func zst(b []byte) []byte {
+	var buf bytes.Buffer
+	zw, err := zstd.NewWriter(&buf, zstd.WithEncoderConcurrency(1))
+	if err != nil {
+		panic(err)
+	}
+	if _, err := zw.Write(b); err != nil {
+		panic(err)
+	}
+	if err := zw.Close(); err != nil {
+		panic(err)
+	}
+	return buf.Bytes()
+}
+
+// damaged is a blob that is recognised as gzip and is not: the magic
+// number, then a compression method gzip does not have, then the tar.
+func damaged(t []byte) []byte {
+	return append([]byte{0x1f, 0x8b, 0x00}, t...)
 }
 
 func (img Image) config(diffIDs []string) []byte {
@@ -406,10 +435,12 @@ func OCI(img Image) Built {
 		diffIDs = append(diffIDs, digest(t))
 		blob, mt := t, mtLayerTar
 		switch {
+		case l.Damaged:
+			blob, mt = damaged(t), mtLayerGzip
 		case l.Gzip:
 			blob, mt = gz(t), mtLayerGzip
 		case l.Zstd:
-			blob, mt = append([]byte("\x28\xb5\x2f\xfd"), t...), mtLayerZstd
+			blob, mt = zst(t), mtLayerZstd
 		}
 		paths = append(paths, addBlob(blob))
 		layerDescs = append(layerDescs, desc(mt, blob))

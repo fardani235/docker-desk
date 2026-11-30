@@ -1,11 +1,14 @@
 package changes
 
 import (
+	"bytes"
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/fardani235/docker-desk/internal/engine"
 	"github.com/fardani235/docker-desk/internal/forensics"
+	"github.com/fardani235/docker-desk/internal/forensics/fixture"
 )
 
 func TestFindPairRefusals(t *testing.T) {
@@ -156,16 +159,16 @@ func TestContent(t *testing.T) {
 
 	// An unknown database is said, with its reason, and not compared.
 	unk := report(nil)
-	unk.Packages.DBs[0] = forensics.InstalledDB{Ecosystem: "deb", Manager: "dpkg", State: forensics.DBUnknown, Unknown: "layer 3 is zstd-compressed"}
+	unk.Packages.DBs[0] = forensics.InstalledDB{Ecosystem: "deb", Manager: "dpkg", State: forensics.DBUnknown, Unknown: "layer 3 could not be read: the layer is marked gzip but does not decompress"}
 	c = CompareContent(old, unk)
-	if len(c.Added)+len(c.Removed)+len(c.Changed) != 0 || len(c.Unknowns) != 1 || !strings.Contains(c.Unknowns[0], "zstd") {
+	if len(c.Added)+len(c.Removed)+len(c.Changed) != 0 || len(c.Unknowns) != 1 || !strings.Contains(c.Unknowns[0], "does not decompress") {
 		t.Fatalf("unknown db: %+v", c)
 	}
 
 	// An unreadable layer on either side refuses the comparison.
 	bad := report(nil)
-	bad.Layers = []forensics.Layer{{Index: 1}, {Index: 2, Unreadable: "zstd compression is not read"}}
-	if r := Unreadable(old, bad); r.Code != "unreadable" || !strings.Contains(r.Text, "Layer 2 of the new image") {
+	bad.Layers = []forensics.Layer{{Index: 1}, {Index: 2, Unreadable: "the layer is marked gzip but does not decompress"}}
+	if r := Unreadable(old, bad); r.Code != "unreadable" || !strings.Contains(r.Text, "Layer 2 of the new image could not be read (the layer is marked gzip but does not decompress)") {
 		t.Fatalf("unreadable: %+v", r)
 	}
 	if r := Unreadable(old, new); !r.None() {
@@ -185,5 +188,64 @@ func TestNamesAreTextAndTextIsNotEscapedAgain(t *testing.T) {
 	}
 	if got := oneLine(`a\x1b[8m\\b`, 100); got != `a\x1b[8m\\b` {
 		t.Fatalf("oneLine changed text: %q", got)
+	}
+}
+
+// analysed reads a fixture's archive as the Changes tab's job does.
+func analysed(t *testing.T, img fixture.Image) *forensics.Report {
+	t.Helper()
+	b := fixture.OCI(img)
+	rep, err := forensics.Analyse(context.Background(), bytes.NewReader(b.Archive), forensics.Options{ImageID: b.ID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rep
+}
+
+// TestZstdImagesAreComparedAndADamagedOneIsRefused: two builds stored
+// zstd-compressed are read, so nothing refuses them and their packages and
+// findings compare exactly as the same builds stored uncompressed do; a
+// build with a layer that does not decompress is refused, with the layer
+// and the reason.
+func TestZstdImagesAreComparedAndADamagedOneIsRefused(t *testing.T) {
+	build := func(newer, zstd bool) *forensics.Report {
+		img := fixture.ChangesReport("acme/report:1.4", newer)
+		for i := range img.Layers {
+			img.Layers[i].Gzip, img.Layers[i].Zstd = false, zstd
+		}
+		rep := analysed(t, img)
+		for _, l := range rep.Layers {
+			if want := map[bool]string{true: "zstd", false: "none"}[zstd]; l.Compression != want || !l.Verified {
+				t.Fatalf("layer %d is stored %q (verified %v), want %q", l.Index, l.Compression, l.Verified, want)
+			}
+		}
+		return rep
+	}
+	old, now := build(false, true), build(true, true)
+	if r := Unreadable(old, now); !r.None() {
+		t.Fatalf("two zstd images are refused: %+v", r)
+	}
+	z, plain := CompareContent(old, now), CompareContent(build(false, false), build(true, false))
+	if len(z.Added) != 3 || len(z.Removed) != 1 || len(z.Changed) != 2 || len(z.Unknowns) != 0 || len(z.Compared) != 1 {
+		t.Fatalf("zstd comparison: +%d −%d ~%d, compared %v, unknowns %v", len(z.Added), len(z.Removed), len(z.Changed), z.Compared, z.Unknowns)
+	}
+	if len(z.Appeared) == 0 || len(z.Appeared) != len(plain.Appeared) || len(z.Disappeared) != len(plain.Disappeared) ||
+		len(z.Added) != len(plain.Added) || len(z.Removed) != len(plain.Removed) || len(z.Changed) != len(plain.Changed) {
+		t.Errorf("zstd and uncompressed builds compare differently:\n%+v\n%+v", z, plain)
+	}
+
+	bad := fixture.ChangesReport("acme/report:1.4", true)
+	bad.Layers[len(bad.Layers)-1].Damaged = true
+	r := Unreadable(old, analysed(t, bad))
+	if r.Code != "unreadable" || !strings.Contains(r.Text, "Layer 5 of the new image could not be read (the layer is marked gzip but does not decompress)") {
+		t.Fatalf("a damaged layer: %+v", r)
+	}
+	// With the database's layer damaged the installed side is unknown, and
+	// said, not compared as empty.
+	bad = fixture.ChangesReport("acme/report:1.4", true)
+	bad.Layers[len(bad.Layers)-2].Damaged = true
+	c := CompareContent(old, analysed(t, bad))
+	if len(c.Added)+len(c.Removed)+len(c.Changed) != 0 || len(c.Unknowns) == 0 || !strings.Contains(strings.Join(c.Unknowns, " "), "does not decompress") {
+		t.Errorf("a damaged database layer: %+v", c)
 	}
 }

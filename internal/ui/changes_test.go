@@ -253,12 +253,45 @@ func TestChangesRefusals(t *testing.T) {
 	}
 
 	// An unreadable layer is known only once the archives are read.
+	b.openChanges("damaged-svc")
+	b.until("facts", func() bool { return strings.Contains(b.changesText(), "base intact") })
+	b.keys("enter")
+	b.until("damaged refusal", func() bool {
+		return strings.Contains(b.changesText(), "nothing to compare. Layer 5 of the new image could not be read (the layer is marked gzip but does not decompress)")
+	})
+
+	// Two zstd images are read and compared like any others.
+	b.keys("esc")
 	b.openChanges("zstd-svc")
 	b.until("facts", func() bool { return strings.Contains(b.changesText(), "base intact") })
 	b.keys("enter")
-	b.until("zstd refusal", func() bool {
-		return strings.Contains(b.changesText(), "nothing to compare. Layer 5 of the new image could not be read")
-	})
+	b.until("zstd comparison", b.compared)
+	all := b.changesText()
+	for _, no := range []string{"could not be read", "nothing to compare", "Nothing to compare", "does not decompress"} {
+		if strings.Contains(all, no) {
+			t.Errorf("zstd-svc: the comparison says %q:\n%s", no, all)
+		}
+	}
+	for _, want := range []string{"3 added, 1 removed, 2 version changed (dpkg)", "+ curl", "~ openssl 3.0.11-1~deb12u2 → 3.0.15-1~deb12u1", "/app/config.yml"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("zstd-svc: missing %q in:\n%s", want, all)
+		}
+	}
+	zstdReports := 0
+	for _, r := range b.m.fx.cache {
+		if len(r.Layers) == 0 || r.Layers[0].Compression != "zstd" {
+			continue
+		}
+		zstdReports++
+		for _, l := range r.Layers {
+			if l.Compression != "zstd" || !l.Verified || l.Unreadable != "" {
+				t.Errorf("zstd-svc: layer %d was not read as zstd: %+v", l.Index, l)
+			}
+		}
+	}
+	if zstdReports != 2 {
+		t.Errorf("%d reports of zstd images, want the two that were compared", zstdReports)
+	}
 
 	// A rebuild on another base: where the stacks part.
 	b.keys("esc")
@@ -266,7 +299,7 @@ func TestChangesRefusals(t *testing.T) {
 	b.until("rebased", func() bool {
 		return strings.Contains(b.changesText(), "diverge after layer 1: 1 shared, 2 replaced by 2")
 	})
-	all := b.changesText()
+	all = b.changesText()
 	for _, want := range []string{"− L2", "− L3", "+ L2", "+ L3", "apt-get install -y --no-install-recommends python3 &&"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("rebased: missing %q in:\n%s", want, all)

@@ -1,0 +1,42 @@
+ Docker Desk  unix:///tmp/TestZstdImageInTheSandbox1514846199/001/sb.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Daemons [◆1 /tmp/TestZs…01/sb.sock ●]                                                                                            M picker  < > focus
+┏━ ◆ Files — the image's layers merged into one tree ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ acme/zstd-app:1 ━┓
+┃ by name · 3 rows                                                                                                                                   ┃
+┃   image      acme/zstd-app:1 · 3bdaed8af66c · linux/amd64 · 4 layers · 54.5kB (the daemon's size)                                                  ┃
+┃   indexed    7 entries indexed, every one the archive holds                                                                                        ┃
+┃   size       the tree's files 19.9kB · the daemon's size 54.5kB — different measurements, not a contradiction: layers overlap                      ┃
+┃                                                                                                                                                    ┃
+┃   NAME                                                                                                                       SIZE  TYPE      LAYER ┃
+┃ ▸ + etc/                                                                                                                      86B  dir 2           ┃
+┃   + usr/                                                                                                                     495B  dir 2           ┃
+┃   + var/                                                                                                                   19.4kB  dir 1           ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 1 of 3 ─ ┃
+┃ path       /etc                                                                                                                                    ┃
+┃ type       directory, implied by the paths beneath it: no layer has an entry of its own for it, so it has no mode, owner or time                   ┃
+┃ size       86B, computed from the 2 files it holds                                                                                                 ┃
+┃ layer      none shown: several layers can write one directory                                                                                      ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┃                                                                                                                                                    ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ✓ read the image archive acme/zstd-app:1
+ ↑↓ move  →← open  s order  / filter  w export                                                                                    F Esc close  ? keys
