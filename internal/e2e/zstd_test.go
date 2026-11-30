@@ -43,7 +43,7 @@ func TestZstdImageInTheSandbox(t *testing.T) {
 			// Clear the earlier filter, and wait: an Esc with a key right
 			// behind it reads as Alt and that key.
 			d.keys("2", ptyscreen.Esc)
-			d.see("2 Images (26")
+			d.see("2 Images (27")
 		}
 		d.keys("/")
 		// The repository's name alone: the tag is a column of its own.

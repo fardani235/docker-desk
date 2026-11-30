@@ -49,7 +49,7 @@
 
 ## 7. Integration verification
 
-- [ ] 7.1 Run `go build ./...`, `go vet ./...` and `go test ./...`, and verify every package passes
+- [x] 7.1 Run `go build ./...`, `go vet ./...` and `go test ./...`, and verify every package passes
 - [x] 7.2 Run `openspec validate search-and-delete-registry-tags --strict`, and verify it reports the change valid
 - [x] 7.3 Run the desk against a local `registry:2` with deletion enabled and two repositories, and verify in `docs/TESTING.md` that search found both, the delete named the sibling and the accepted-not-collected sentence, and the second repository was untouched
 

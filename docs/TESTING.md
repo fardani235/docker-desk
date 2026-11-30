@@ -28,7 +28,9 @@ ended at 194 in all.) Two are opt-in and skipped by default. Twelve tests need a
 and skip themselves on a machine without OpenSSH's server; on this one none was skipped, and
 `DOCKER_DESK_REQUIRE_SSHD=1` turns such a skip into a failure, so that a helper that quietly
 stopped working cannot hide behind a green run. Everything passes with and without the race
-detector.
+detector. Packages run in parallel by default; the end-to-end tests wait a few seconds for a
+screen to settle, and under that load one can time out while passing alone. For one run with
+every package green, use `go test -p 1 ./...`.
 
 The remote transports and the themes have [their own section](#round-two-remote-daemons-and-themes)
 below; so do [image findings](#round-four-image-findings) and [Space](#round-five-space). At
