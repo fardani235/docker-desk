@@ -1,8 +1,11 @@
 // Package fakeregistry is an in-process OCI registry for tests and the
 // sandbox: tags, indexes, manifests and config blobs held in memory, a
 // Bearer or Basic challenge, a token realm that may live on another host,
-// request counting and a quota. It speaks plain HTTP on 127.0.0.1, which is
-// the only thing the registry client and the test guard let a test reach.
+// request counting and a quota. It serves a catalogue, and — only when a
+// test or the sandbox switches it on — the deletion of a manifest by its
+// digest; otherwise it answers 405 UNSUPPORTED, as Distribution does by
+// default. It speaks plain HTTP on 127.0.0.1, which is the only thing the
+// registry client and the test guard let a test reach.
 package fakeregistry
 
 import (
@@ -44,7 +47,7 @@ type Registry struct {
 	mu        sync.Mutex
 	auth      Auth
 	user, pw  string
-	tokens    map[string]bool
+	tokens    map[string]string // token -> the scope it was granted
 	tokenN    int
 	refuseOne bool
 	quota     int               // requests allowed before 429; 0 = unlimited
@@ -54,9 +57,20 @@ type Registry struct {
 	// concealed repositories answer 401 whatever the credential, as Docker
 	// Hub answers for one that does not exist or that may not be seen.
 	concealed map[string]bool
-	// linkBase, when set, is put before the path of a tags/list Link, so a
-	// test can make the registry name another host.
+	// linkBase, when set, is put before the path of a tags/list or
+	// _catalog Link, so a test can make the registry name another host.
 	linkBase string
+	// deleteAllowed: DELETE of a manifest digest is served. Off, it is
+	// answered 405 UNSUPPORTED.
+	deleteAllowed bool
+	// noDeleteGrant: the realm leaves "delete" out of every scope it
+	// grants, as a token service does for an account that may only pull.
+	noDeleteGrant bool
+	// catalogRefused: _catalog answers 401 whatever the credential.
+	catalogRefused bool
+	// realmHere: the Bearer challenge names /token on the registry's own
+	// host instead of the separate realm server.
+	realmHere bool
 }
 
 // Request is one request the registry saw.
@@ -79,7 +93,7 @@ func New() *Registry {
 }
 
 func newRegistry() *Registry {
-	return &Registry{tokens: map[string]bool{}, manifests: map[string]stored{}, blobs: map[string][]byte{}, concealed: map[string]bool{}}
+	return &Registry{tokens: map[string]string{}, manifests: map[string]stored{}, blobs: map[string][]byte{}, concealed: map[string]bool{}}
 }
 
 // Listen starts a registry on addr, which must be a loopback address
@@ -119,6 +133,88 @@ func (r *Registry) SetLinkBase(base string) {
 	r.mu.Lock()
 	r.linkBase = base
 	r.mu.Unlock()
+}
+
+// SetDeleteAllowed switches manifest deletion on or off. Off — the default,
+// as in Distribution — DELETE /v2/<path>/manifests/<digest> answers
+// 405 UNSUPPORTED. On, it removes the manifest and every tag of that
+// repository that names it, and answers 202 Accepted.
+func (r *Registry) SetDeleteAllowed(on bool) {
+	r.mu.Lock()
+	r.deleteAllowed = on
+	r.mu.Unlock()
+}
+
+// SetDeleteGranted says whether the token realm grants the delete action.
+// Off, a token asked for pull,delete carries pull only, and the registry
+// answers the DELETE 401 insufficient_scope.
+func (r *Registry) SetDeleteGranted(on bool) {
+	r.mu.Lock()
+	r.noDeleteGrant = !on
+	r.mu.Unlock()
+}
+
+// RefuseCatalog makes _catalog answer 401 whatever the credential.
+func (r *Registry) RefuseCatalog() {
+	r.mu.Lock()
+	r.catalogRefused = true
+	r.mu.Unlock()
+}
+
+// SetRealmOnRegistryHost makes the Bearer challenge name a token service
+// on the registry's own host (/token), as a registry with a built-in one
+// does, instead of the separate realm server.
+func (r *Registry) SetRealmOnRegistryHost(on bool) {
+	r.mu.Lock()
+	r.realmHere = on
+	r.mu.Unlock()
+}
+
+// Repositories lists the repository paths that hold a manifest, sorted.
+func (r *Registry) Repositories() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.repositoriesLocked()
+}
+
+func (r *Registry) repositoriesLocked() []string {
+	seen := map[string]bool{}
+	for k := range r.manifests {
+		if i := strings.IndexAny(k, ":@"); i > 0 {
+			seen[k[:i]] = true
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for p := range seen {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// TagDigest is the digest path:tag names, and whether the tag exists.
+func (r *Registry) TagDigest(path, tag string) (string, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m, ok := r.manifests[path+":"+tag]
+	if !ok {
+		return "", false
+	}
+	return Digest(m.body), true
+}
+
+// Tags lists path's tags, sorted.
+func (r *Registry) Tags(path string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var tags []string
+	for k := range r.manifests {
+		if t, ok := strings.CutPrefix(k, path+":"); ok {
+			tags = append(tags, t)
+		}
+	}
+	sort.Strings(tags)
+	return tags
 }
 
 // AliasTags points each of tags at what path:from names, as a registry
@@ -302,7 +398,15 @@ func (r *Registry) serve(w http.ResponseWriter, q *http.Request) {
 		quotaHit = r.quota == 0
 	}
 	r.mu.Unlock()
-	if q.Method != http.MethodGet && q.Method != http.MethodHead {
+	r.mu.Lock()
+	realmHere, catalogRefused, deleteAllowed := r.realmHere, r.catalogRefused, r.deleteAllowed
+	r.mu.Unlock()
+	if realmHere && q.URL.Path == "/token" {
+		r.grantToken(w, q)
+		return
+	}
+	isDelete := q.Method == http.MethodDelete && strings.Contains(q.URL.Path, "/manifests/")
+	if q.Method != http.MethodGet && q.Method != http.MethodHead && !isDelete {
 		http.Error(w, "read-only fake", http.StatusMethodNotAllowed)
 		return
 	}
@@ -310,9 +414,23 @@ func (r *Registry) serve(w http.ResponseWriter, q *http.Request) {
 		http.NotFound(w, q)
 		return
 	}
-	if concealed || !r.authorized(auth, user, pw, q.Header.Get("Authorization")) {
-		if auth == Bearer || (auth == Anonymous && concealed) {
-			w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm="%s/token",service="fake-registry"`, r.Realm.URL))
+	isCatalog := q.URL.Path == "/v2/_catalog"
+	// The scope a Bearer token must carry for this request: delete for a
+	// DELETE, the catalogue's own for _catalog. Reads are not checked.
+	need := ""
+	switch {
+	case isDelete:
+		need = "delete"
+	case isCatalog:
+		need = "registry:catalog:*"
+	}
+	if concealed || (isCatalog && catalogRefused) || !r.authorized(auth, user, pw, q.Header.Get("Authorization"), need) {
+		if auth == Bearer || (auth == Anonymous && (concealed || isCatalog)) {
+			realm := r.Realm.URL
+			if realmHere {
+				realm = r.URL
+			}
+			w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm="%s/token",service="fake-registry"`, realm))
 		} else {
 			w.Header().Set("WWW-Authenticate", `Basic realm="fake"`)
 		}
@@ -325,6 +443,11 @@ func (r *Registry) serve(w http.ResponseWriter, q *http.Request) {
 		http.Error(w, `{"errors":[{"code":"TOOMANYREQUESTS"}]}`, http.StatusTooManyRequests)
 		return
 	}
+	if isDelete && !deleteAllowed {
+		w.Header().Set("Content-Type", "application/json")
+		http.Error(w, `{"errors":[{"code":"UNSUPPORTED","message":"The operation is unsupported."}]}`, http.StatusMethodNotAllowed)
+		return
+	}
 	rest := strings.TrimPrefix(q.URL.Path, "/v2/")
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -335,6 +458,26 @@ func (r *Registry) serve(w http.ResponseWriter, q *http.Request) {
 			key = path + "@" + ref
 		}
 		m, ok := r.manifests[key]
+		if isDelete {
+			// By digest only, as the protocol has it; the manifest goes,
+			// and with it every tag of this repository that named it.
+			if !strings.HasPrefix(ref, "sha256:") {
+				http.Error(w, `{"errors":[{"code":"DIGEST_INVALID"}]}`, http.StatusBadRequest)
+				return
+			}
+			if !ok {
+				http.Error(w, `{"errors":[{"code":"MANIFEST_UNKNOWN"}]}`, http.StatusNotFound)
+				return
+			}
+			delete(r.manifests, key)
+			for k, v := range r.manifests {
+				if strings.HasPrefix(k, path+":") && Digest(v.body) == ref {
+					delete(r.manifests, k)
+				}
+			}
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
 		if !ok {
 			http.Error(w, `{"errors":[{"code":"MANIFEST_UNKNOWN"}]}`, http.StatusNotFound)
 			return
@@ -342,6 +485,10 @@ func (r *Registry) serve(w http.ResponseWriter, q *http.Request) {
 		w.Header().Set("Content-Type", m.mediaType)
 		w.Header().Set("Docker-Content-Digest", Digest(m.body))
 		_, _ = w.Write(m.body)
+		return
+	}
+	if rest == "_catalog" {
+		r.serveCatalogLocked(w, q)
 		return
 	}
 	if path, ok := strings.CutSuffix(rest, "/tags/list"); ok {
@@ -360,7 +507,10 @@ func (r *Registry) serve(w http.ResponseWriter, q *http.Request) {
 	http.NotFound(w, q)
 }
 
-func (r *Registry) authorized(auth Auth, user, pw, h string) bool {
+// authorized checks the request's credential. need, when set, is what a
+// Bearer token's granted scope must carry: an action ("delete") or a whole
+// scope ("registry:catalog:*").
+func (r *Registry) authorized(auth Auth, user, pw, h, need string) bool {
 	switch auth {
 	case Anonymous:
 		return true
@@ -373,7 +523,11 @@ func (r *Registry) authorized(auth Auth, user, pw, h string) bool {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !r.tokens[tok] {
+	scope, ok := r.tokens[tok]
+	if !ok {
+		return false
+	}
+	if need != "" && !scopeCarries(scope, need) {
 		return false
 	}
 	if r.refuseOne {
@@ -384,10 +538,32 @@ func (r *Registry) authorized(auth Auth, user, pw, h string) bool {
 	return true
 }
 
-func (r *Registry) serveToken(w http.ResponseWriter, q *http.Request) {
+// scopeCarries reports whether a granted scope carries need: the whole
+// scope, or one action of a repository scope.
+func scopeCarries(scope, need string) bool {
+	if scope == need {
+		return true
+	}
+	i := strings.LastIndexByte(scope, ':')
+	if i < 0 {
+		return false
+	}
+	for _, a := range strings.Split(scope[i+1:], ",") {
+		if a == need {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Registry) serveToken(w http.ResponseWriter, q *http.Request) { r.grantToken(w, q) }
+
+// grantToken is the token service, on the realm server or — with
+// SetRealmOnRegistryHost — on the registry's own host.
+func (r *Registry) grantToken(w http.ResponseWriter, q *http.Request) {
 	r.mu.Lock()
 	r.log = append(r.log, Request{Method: q.Method, Path: q.URL.Path + "?" + q.URL.RawQuery, Authorization: q.Header.Get("Authorization"), Realm: true})
-	user, pw := r.user, r.pw
+	user, pw, noDelete := r.user, r.pw, r.noDeleteGrant
 	r.mu.Unlock()
 	if q.Method != http.MethodGet {
 		http.Error(w, "GET only", http.StatusMethodNotAllowed)
@@ -400,12 +576,50 @@ func (r *Registry) serveToken(w http.ResponseWriter, q *http.Request) {
 			return
 		}
 	}
+	scope := q.URL.Query().Get("scope")
+	if noDelete {
+		// Granted less than asked, as a token service does: the token is
+		// handed out, without the action the account may not perform.
+		if i := strings.LastIndexByte(scope, ':'); i >= 0 {
+			var keep []string
+			for _, a := range strings.Split(scope[i+1:], ",") {
+				if a != "delete" {
+					keep = append(keep, a)
+				}
+			}
+			scope = scope[:i+1] + strings.Join(keep, ",")
+		}
+	}
 	r.mu.Lock()
 	r.tokenN++
 	tok := fmt.Sprintf("fake-token-%d", r.tokenN)
-	r.tokens[tok] = true
+	r.tokens[tok] = scope
 	r.mu.Unlock()
 	_ = json.NewEncoder(w).Encode(map[string]any{"token": tok, "expires_in": 300})
+}
+
+// serveCatalogLocked answers GET /v2/_catalog in lexical order, as
+// distribution does: n bounds the page, last starts after a name, and a
+// Link names the next page when more remain.
+func (r *Registry) serveCatalogLocked(w http.ResponseWriter, q *http.Request) {
+	repos := r.repositoriesLocked()
+	if last := q.URL.Query().Get("last"); last != "" {
+		i := sort.SearchStrings(repos, last)
+		for i < len(repos) && repos[i] <= last {
+			i++
+		}
+		repos = repos[i:]
+	}
+	n, _ := strconv.Atoi(q.URL.Query().Get("n"))
+	if n > 0 && len(repos) > n {
+		repos = repos[:n]
+		w.Header().Set("Link", fmt.Sprintf(`<%s/v2/_catalog?last=%s&n=%d>; rel="next"`, r.linkBase, repos[n-1], n))
+	}
+	if repos == nil {
+		repos = []string{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"repositories": repos})
 }
 
 // serveTagsLocked answers GET /v2/<path>/tags/list in lexical order, as

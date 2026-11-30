@@ -6758,3 +6758,276 @@ path-error branch of `copyErrText`, which the new backstop made redundant; it wa
 Not verified by the review, and still so: what a saved job output (`W`) holds for a job from
 before this fix is not a question any more, but no test saves a set job's output to a file; and
 a filesystem that ignores case was reasoned about (MK24), not run.
+
+## Round thirty-three — searching a tag across repositories, and deleting one
+
+OpenSpec change [`search-and-delete-registry-tags`](../openspec/changes/search-and-delete-registry-tags/)
+(two new capabilities, `registry-tag-search` and `registry-tag-delete`; `repository-browser`
+modified). The instruction for the round: apply the change as written, working autonomously —
+"where you would ask, decide and record" — and test and validate it as QA and as a security
+engineer would; vulnerable code is not accepted. The change's design D1–D12 is implemented as
+RD1–RD12 below; RD13 onward are what had to be decided or was found while building it.
+
+The gap it closes: the desk browsed one repository's tags and sent a registry nothing but
+reads. Removing an old tag meant leaving the desk, and a tag name such as `latest` exists in
+many repositories at once — a find-and-delete that forgets the repository acts on the wrong
+object. **This is the first request in the desk that changes a registry.** U12 (round eleven:
+"the desk sends GETs only" to a registry) now has one exception, named in RD7.
+
+### RD1 — Two capabilities; the browser keeps its behaviour
+
+**Decided:** the search is `internal/ui/tagsearch.go` with its own state (`Model.ts`) and its
+own `repository.Browser`; the delete is `internal/plan/remotedelete.go`. The repository browser
+(`B`) gained one key — `L`, which opens the search over it — and no request. **Alternative:**
+a multi-repository mode of the browser — rejected by the design: its one-repository premise is
+what makes its join and cache simple.
+
+### RD2 — The set is built, never discovered first
+
+**Decided:** `repository.BuildSet(browsed, images, added)`: the repository the browser holds,
+the repositories of the local images (their `RepoTags` and `RepoDigests`), and the names the
+operator added, in that order, each through `registry.ParseRepository` and kept once by its
+canonical name — `acme/api` and `docker.io/acme/api:1` are one repository. An operator's name
+that does not parse is reported and not asked; a daemon's (`<none>:<none>`) is passed over
+without a word, since it is not the operator's mistake.
+
+### RD3 — `_catalog` is asked only when the operator asks, and never of the two vendors
+
+**Decided:** `registry.Client.ListCatalog` sends `GET /v2/_catalog?n=100` with the scope
+`registry:catalog:*`, follows a `Link` only when `sameListing` accepts it for `/v2/_catalog`
+on the same host and scheme, keeps at most 100 names of one answer, and drops every name that
+is not a repository path by the reference grammar (counted, never drawn). `registry.VendorOf`
+refuses Docker Hub and GHCR by name before a credential is read: it looks at the reference's
+domain, the host requests go to *and* the configuration key, because Docker Hub is `docker.io`
+in a reference, `registry-1.docker.io` on the wire and `https://index.docker.io/v1/` in the
+configuration; a port or a trailing dot does not make a vendor another host. A 401 (and a 403,
+and a refused token) is `registry.CatalogNotAllowed` — "this registry does not allow listing its
+repositories" — and never a sentence about what the registry holds. See RD16 for the bound.
+
+### RD4 — The search is one job, shaped like the build-time batch
+
+**Decided:** `repository.Browser.Search`: one credential resolution and one
+`tags/list?n=100` request a repository, an exact match, no manifest; a progress callback; a
+stop before the next request on cancellation; a stop on `registry.KindQuota` that keeps what
+was read; 200 repositories at most (`SearchBudget`), with the rest counted. A 401, a 404 or
+any other failure is that repository's answer and the search goes on. `--no-registry` and a
+tag outside the grammar are refused before any request.
+
+### RD5 — A result is `repository:tag`
+
+**Decided:** rows are keyed by `repository.Key(repo, tag)` and drawn as
+`repository.Hit.Reference()`. `Hit.Join` is `JoinLocal` for the row's own repository, so a
+local image of `acme/web` that records a digest does not make `acme/base:latest` say `here`
+when `acme/base` holds the very same manifest — the fixture has exactly that (RD11).
+
+### RD6 — Delete targets the digest; the sibling check is bounded and says what it skipped
+
+**Decided:** `repository.Browser.Siblings`: one `tags/list?n=100` page; tags described this
+session are compared at no request (RD24 bounds how old such an answer may be); then one
+`HEAD /v2/<path>/manifests/<tag>` for each remaining tag in text order until 25 requests are
+spent (`SiblingBudget`). It returns the siblings and an account — listed, compared from kept
+answers, asked, not checked, and whether the registry lists more than the page. The
+confirmation says "is the only tag on that digest" only when every other tag was compared
+(`Siblings.Complete`), and otherwise says how many were not.
+
+### RD7 — The delete is one request, with its own scope; the three scopes
+
+**Decided:** the request helper takes the scope from its caller (`registry.call`), so each
+request names what it needs:
+
+| Request | Scope |
+| --- | --- |
+| every read of a repository — `tags/list`, a manifest `GET` or `HEAD`, a config blob | `repository:<path>:pull` |
+| `GET /v2/_catalog` | `registry:catalog:*` |
+| `DELETE /v2/<path>/manifests/<digest>` | `repository:<path>:pull,delete` |
+
+The token cache key already holds the scope, so the three never share a token: a pull token is
+not presented for a DELETE (`TestDeleteScopeIsNotThePullToken`). The package comment that said
+"sends GET requests only" now names the exception.
+
+**The delete's status mapping** (`registry.Client.DeleteManifest`), each with one sentence:
+
+| Answer | Kind | What is said |
+| --- | --- | --- |
+| `202` | none (success) | the registry accepted the removal — RD9 |
+| `401` after the challenge, or a refused token | `KindUnauthorized`, `KindTokenRefused` | `DeleteCredentialLimit`: "this credential cannot delete from this repository" |
+| `403` | `KindDenied` | the same sentence |
+| `404` | `KindNotFound` | "the registry has no such manifest in `<path>`"; nothing was deleted |
+| `405` | `KindUnsupported` (new) | `DeleteUnsupported`: "this registry does not allow manifest deletion" — and that it says nothing about the tag |
+| `429` | `KindQuota` | the quota sentence, with its reset |
+| any other, `200` and `204` included | `KindUnreadable` | "not 202 Accepted; whether the manifest was removed is not known" (RD20) |
+
+### RD8 — Docker Hub and GHCR are refused by name, before sending
+
+**Decided:** `registry.DeleteRefusal` is asked in four places — the view (before a
+confirmation), `plan.RemoteDelete`, `repository.Browser.DeleteTag` and
+`registry.Client.DeleteManifest` — so no path reaches a request. The sentences are
+`DeleteRefusedDockerHub` and `DeleteRefusedGHCR`, each naming the vendor path the desk does
+not call. **Trade, from the design:** a vendor that starts accepting protocol deletion is
+still refused until the desk is changed; a wrong deletion is worse than a missed one.
+
+### RD9 — `202 Accepted` is said as acceptance
+
+**Decided:** the job says the registry accepted the removal of the manifest, names the tags
+that no longer resolve, and says layers remain until the registry collects garbage
+(`plan.RemoteDeleteAccepted`). No sentence of the plan or the job uses a word for space; the
+tests hold both against a list (`freed`, `reclaim`, `space`, …). On success the search drops
+its kept descriptions of every tag of that repository on that digest, the row leaves the
+results, the browser's kept answers for those tags are dropped too, and nothing is listed
+again — `r` in the browser stays the one explicit refresh.
+
+### RD10 — The word is the full `repository:tag`
+
+**Decided:** `Plan.Word` is `Repo.Repository() + ":" + tag`, the row as it is drawn, at
+`plan.TierTyped`. A mismatch says the text does not match the full reference. The dialog shows
+the manifest's digest in full where every other plan shows the daemon — a remote delete sends a
+daemon nothing — then the registry host and the credential's source.
+
+### RD11 — The fake registry: a catalogue, an optional delete, and scopes
+
+**Decided:** `_catalog` with `n`/`last` and `Link`; `SetDeleteAllowed` — off, a manifest
+`DELETE` answers `405 {"errors":[{"code":"UNSUPPORTED"}]}`; on, the manifest and every tag of
+that repository on it go, `202`. Beyond the design: the fake now records the scope each token
+was granted and requires `delete` for a DELETE and `registry:catalog:*` for the catalogue
+(`SetDeleteGranted(false)` grants less than was asked, as a token service does), and
+`SetRealmOnRegistryHost` puts the token service on the registry's own host — without these the
+scope and the RD19 rule could not be tested. `fakeengine.SeedSearch` adds `acme/web` and
+`acme/base`: `latest` in three repositories, `latest` and `stable` on one digest in
+`acme/web`, and that same manifest as `acme/base:latest`.
+
+### RD12 — Keys
+
+**Decided:** `L` from any pane, and from the repository browser. In the view: `e` the tag
+line, `a` add a repository, `D` discover, `Tab` the next catalogue page, `/` filter, `Enter`
+ask what the highlighted result names, `r` search again, `c` cancel, `x` clear what was added,
+`d` delete, `Esc` out of a line, then the filter, then the view. `e`, `a`, `D`, `x`, `r`, `c`
+and `Enter` are not in the design's list; a view with three typed lines needs a way into each.
+
+### RD13 — Decided: `L` sends nothing; Enter on the tag line starts the search
+
+The design says `L` "opens search". The browser asks at once on `B`, which is one request. A
+search is up to 200, to every registry a local image names. **Decided:** the view opens with
+the tag line filled from the highlighted row and in edit; nothing is asked until Enter.
+
+### RD14 — Decided: results arriving place a highlight that asks nothing
+
+The spec: no manifest request "until a row is highlighted", and a scenario where the search
+has answered "and no result row is highlighted". The view always draws a cursor. **Decided:**
+a highlight placed by results arriving, or by the pointer, is *quiet* — it is not described.
+A movement key, or `Enter`, makes the highlight the keyboard's, and the row it rests on is
+then described once.
+
+### RD15 — Found: one request a repository cannot answer for a long repository
+
+A `tags/list` page is 100 names in the registry's own order. A repository with more, whose
+first page does not show the tag, may or may not have it. The spec fixes one request a
+repository and forbids a manifest request, so the exact answer (a `HEAD` on the tag) is not
+available to the search. **Decided:** such a repository is its own answer — "not known: it is
+not among the first 100 tags, and the registry lists more" — never "does not list it".
+**Cost:** `latest` in a repository of several hundred version tags is reported as not known;
+`B` on that repository answers it. This is for the owner to weigh: allowing one manifest
+`HEAD` a repository instead would make the search exact at the same request count.
+
+### RD16 — Decided: one catalogue page a request, three a discovery, names onto the list
+
+The spec says the desk "SHALL hold at most one bounded page"; the design says "at most three
+pages". **Decided, satisfying both:** one request reads one page of at most 100 names; its
+valid names go onto the operator's list (the search set), which holds 500 at most and says
+when a name did not fit; the view keeps only the cursor of the next page; `Tab` reads it; and
+after three pages of one discovery no further page is asked for. Nothing is asked of a
+repository by discovery — the names wait for a search.
+
+### RD17 — Decided: "a selection" is the desk's
+
+The search view has no multi-select, so "several rows are selected" can only be the List
+pane's selection behind it. **Decided:** `d` passes that selection to `invokeOn`, which
+refuses a one-object action while any selection stands — "works on one object at a time".
+One confirmation deletes one tag, whatever is selected elsewhere.
+
+### RD18 — Decided: a browsed row is deleted through the search
+
+The proposal says "a result or a browsed row"; the tasks wire `d` on a result, and `d` in the
+browser is the build times. **Decided:** `L` in the browser opens the search over it with the
+browsed repository first in the set and the highlighted tag on the line; Enter, then `d`.
+No second delete key, and no second path to the request.
+
+### RD19 — Decided: the delete is stricter than a read about where it may go
+
+A read answers a Bearer challenge by asking the realm the registry names, which is usually
+another host (`auth.docker.io`), with the registry's credential — that is how the protocol
+works, and it stays so. The spec for delete: "when a registry or token service names a host
+other than the registry's own, the credential is not sent there and the delete fails with a
+reason". **Decided:** for the DELETE (`call.strict`) (a) no redirect is followed at all — a
+`307` or `308` would re-send the DELETE, and the token, to the new place; (b) a token realm
+whose host, scheme or user-info is not the registry's own is refused when there is a credential
+to send. An anonymous delete may still fetch an anonymous token anywhere: nothing of the
+operator's travels. **Cost, for the owner to weigh:** a self-hosted registry whose token
+service lives on another host (GitLab's `/jwt/auth` on the GitLab host, a separate Harbor
+core) cannot be deleted from with a credential; the job says why.
+
+### RD20 — Decided: only `202` is success
+
+Some registries answer a manifest `DELETE` with `200` or `204`. The spec names `202`.
+**Decided:** anything else is not called success *or* failure: "the registry answered 200 to
+the delete, not 202 Accepted; whether the manifest was removed is not known". The row stays;
+a new search says.
+
+### RD21 — Decided: a reference is checked against its own name where it is used
+
+`registry.Ref` carries the host a request goes to and the key its credential is filed under
+as separate fields. A `Ref` built by hand could pair one registry's host with another's key,
+and the delete would then send that other registry's credential. **Decided:**
+`plan.checkRemoteRef` requires `registry.ParseRepository(r.Name) == r`, in the constructor and
+again in `checkRemoteDeletePlan` where the request is made, with the digest
+(`^sha256:[0-9a-f]{64}$`), the tag and the path (the reference grammar) checked beside it. The
+client checks the digest and the path once more: a DELETE can never name a tag.
+
+### RD22 — Decided: the delete is bound to the credential's source, as a push is
+
+**Decided:** the confirmation names where the credential came from; the job resolves it
+again and sends nothing if the source is now another — the operator agreed to that source
+(P-round's rule for a push, kept).
+
+### RD23 — Decided: the confirmation is built from reads the operator can drop
+
+`d` resolves the credential, describes the tag if it was not described, and runs the sibling
+check — up to 27 requests — before a dialog exists. **Decided:** it is the desk's usual
+"preparing" state: any key drops it, the dialog then never appears, and the requests are
+cancelled at the next frame. The whole of it is bounded at 90 s.
+
+### RD24 — Decided: a kept description older than ten minutes is asked again
+
+The design compares "tags whose description is already kept at no cost". A tag described an
+hour ago may have moved onto the digest about to be deleted; a stale "another digest" would
+hide a sibling. **Decided:** only descriptions read within `siblingFresh` (10 minutes) are
+compared for free; older ones are asked with a `HEAD`, inside the budget. The confirmation
+says how many came from kept answers and how many were asked.
+
+### RD25 — Decided: a row that names a vendor says so even when it is not a result
+
+`d` on a row that gave no result says there is nothing to delete. For a row that names
+`docker.io` or `ghcr.io` it says the vendor's sentence instead, and the detail pane shows it
+before `d` is pressed: the spec's "when the row names `ghcr.io`" does not depend on what the
+search found there.
+
+### RD26 — Decided: the sandbox's registry allows deletion; the fake's default does not
+
+`fake-dockerd -registry` now seeds `SeedSearch` and switches deletion on, so `make sandbox`
+can try the whole path where nothing is real. `fakeregistry.New` and `Listen` keep the default
+off, as Distribution does.
+
+### RD27 — Found: the end-to-end binary has no test guard
+
+`internal/e2e` runs the real binary, which is not under `testguard`. A search asks the
+registry of every local image, so a fixture with a `ghcr.io` image would send a packet to
+`ghcr.io` from a test. **Decided:** those sessions run with `HTTPS_PROXY` pointing at a closed
+loopback port, so every HTTPS request fails at once on this machine, and the fake registry —
+plain HTTP on loopback — is still reached directly. The `ghcr.io` row of the session is
+therefore a row that gave no list, and is refused through RD25.
+
+### RD28 — Not done, on purpose
+
+No vendor API and no vendor token. No batch delete, no delete of every tag, no remote prune,
+no garbage collection. No configuration file: the operator's list is the session's (it
+survives a change of focused daemon, and nothing else). No delete key in the repository
+browser (RD18). No pointer action deletes: a click moves the highlight and asks nothing.

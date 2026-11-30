@@ -1,0 +1,46 @@
+ Docker Desk  unix:///tmp/ddfake3089190914/d.sock  ctx default  Engine 29.0.0-fake  on fake-dockerd  ● connected
+ Daemons [◆1 /tmp/ddfake…914/d.sock ●]                                                                                                      M picker  < > focus
+┏━ ◆ Tag search — one tag across repositories; every result is repository:tag ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ tag        latest  exactly: never a pattern                                                                                                                  ┃
+┃ searches   4 repositories: 3 of local images, 1 added                                                                                                        ┃
+┃ result     latest: 3 found in 4 repositories asked · 1 deleted from here since · 1 gave no list · answered 1s ago                                            ┃
+┃ filter     /ghcr  1 of 3 rows                                                                                                                                ┃
+┃   REFERENCE                                                    DIGEST               HERE                         ANSWER                                      ┃
+┃ ▸ ghcr.io/acme/tool                                                                                              ghcr.io: could not connect (connection re…  ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── rows 1–1 of 1 ─ ┃
+┃ ghcr.io/acme/tool  · not a result                                                                                                                            ┃
+┃ answer     ghcr.io: could not connect (connection refused).                                                                                                  ┃
+┃ delete     GHCR accepts deletion only through GitHub's package API, which the desk does not call: d sends nothing here.                                      ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ghcr.io/acme/tool: GHCR accepts deletion only through GitHub's package API, which the desk does not call. Nothing was sent.
+ ↑↓ move  e tag  a add repo  D discover  / filter  d delete…  r search again                                                                L Esc close  ? keys

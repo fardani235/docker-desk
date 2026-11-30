@@ -242,6 +242,9 @@ func (m *Model) livePlan(p plan.Plan) plan.Plan {
 	if why := m.copyProblem(p); why != "" {
 		p.Blockers = append(append([]string(nil), p.Blockers...), why)
 	}
+	if why := m.remoteDeleteProblem(p); why != "" {
+		p.Blockers = append(append([]string(nil), p.Blockers...), why)
+	}
 	return p
 }
 

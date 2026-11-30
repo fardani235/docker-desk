@@ -97,7 +97,7 @@ func (c *Client) ListTags(ctx context.Context, r Ref, cred Credential, cursor st
 		}
 		path = cursor
 	}
-	body, hdr, err := c.get(ctx, r, cred, path, "application/json", TagsLimit)
+	body, hdr, err := c.get(ctx, r, cred, pullScope(r), path, "application/json", TagsLimit)
 	if err != nil {
 		return TagPage{}, repositoryError(err, r)
 	}

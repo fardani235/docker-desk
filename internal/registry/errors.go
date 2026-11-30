@@ -42,6 +42,9 @@ const (
 	// KindRefused: refused locally — --no-registry, an insecure scheme, a
 	// downgrading redirect.
 	KindRefused
+	// KindUnsupported: the registry answered 405 to a manifest deletion —
+	// it does not allow one. It says nothing about the tag.
+	KindUnsupported
 )
 
 // Error is a registry failure with its class. Its message never contains a

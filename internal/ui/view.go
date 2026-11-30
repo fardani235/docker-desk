@@ -133,7 +133,7 @@ func (m *Model) render() []string {
 		body = append(joinH(kinds, center), joinH(events, jobsPane)...)
 	}
 
-	overlayOpen := m.pk.open || m.fs.open || m.sp.open || m.rb.open || m.at.open
+	overlayOpen := m.pk.open || m.fs.open || m.sp.open || m.rb.open || m.ts.open || m.at.open
 	if overlayOpen {
 		// The view covers the panes: nothing drawn under it can be clicked.
 		m.building = m.building[:0]
@@ -153,6 +153,9 @@ func (m *Model) render() []string {
 		// Full screen, under the header that names the daemon; a dialog
 		// opened from it is drawn on top, as anywhere else.
 		body = m.spaceBox(m.width, len(body))
+	case m.ts.open:
+		// Over the repository browser too, when it was opened from there.
+		body = m.tagSearchBox(m.width, len(body))
 	case m.rb.open:
 		body = m.repoBox(m.width, len(body))
 	case m.at.open:
@@ -410,6 +413,8 @@ func (m *Model) renderHints() string {
 		pairs = m.filesHints()
 	case m.sp.open:
 		pairs = m.spaceHints()
+	case m.ts.open:
+		pairs = m.tagSearchHints()
 	case m.rb.open:
 		pairs = m.repoHints()
 	case m.at.open:
@@ -530,6 +535,10 @@ func (m *Model) renderHints() string {
 		right = m.hints("F Esc", "close", "?", "keys") + " "
 	case m.sp.open:
 		right = m.hints("S", "close", "?", "keys") + " " // no pane takes keys behind the view
+	case m.ts.open && (m.ts.editing != tsLineNone || m.ts.filtering):
+		right = "" // every key is text
+	case m.ts.open:
+		right = m.hints(keyTagSearch+" Esc", "close", "?", "keys") + " "
 	case m.rb.open && (m.rb.editing || m.rb.filtering):
 		right = "" // every key is text
 	case m.rb.open:
@@ -593,6 +602,8 @@ func (m *Model) helpLines(w int) []string {
 	row("T", "next colour theme ("+m.st.theme+" now)")
 	row("?", "this help")
 	row("q, Ctrl+C", "quit (asks first if jobs are running)")
+	// Last, so that the first page of this help still ends where it did.
+	row(keyTagSearch, "Tag search: one tag across repositories, each result repository:tag")
 
 	sect("Mouse")
 	if m.opts.NoMouse {
@@ -782,6 +793,36 @@ func (m *Model) helpLines(w int) []string {
 		"  name:tag@sha256:…; the daemon fetches the digest, not the tag. A 401 is said",
 		"  as the registry's 401: no repository, or a credential not allowed to see it.",
 		"  --no-registry: the view does not open. Read-only: it browses; it pulls nothing.",
+	)
+
+	sect("Tag search (" + keyTagSearch + ", from any pane and from the repository browser)")
+	row("e", "edit the tag: every key is text until Enter searches or Esc")
+	row("a", "add a repository to the set, for this session (x clears what was added)")
+	row("D", "discover: ask one registry for a page of its catalogue (Tab: the next page)")
+	row("↑ ↓ PgUp PgDn", "move between results; the row a key rests on is described")
+	row("/", "filter the results (Enter keeps, Esc undoes)")
+	row("Enter", "ask now what the highlighted result names")
+	row("r", "search again; c cancels a running search")
+	if !m.readOnly {
+		row("d", "delete the highlighted tag from its registry: type repository:tag to confirm")
+	}
+	row(keyTagSearch+", Esc", "close: the desk is as it was (Esc clears a filter first)")
+	out = append(out,
+		"  The set is the repository the browser holds, the repositories of the local",
+		"  images, and the ones added here. Enter on the tag line starts one job: one",
+		"  tags/list request a repository, an exact match, no manifest, 200 repositories",
+		"  at most; a quota refusal or c stops it and keeps what was found. A 401 is that",
+		"  repository's answer, never absence. A repository with more tags than one page",
+		"  that does not show the tag is said as not known. Discovery reads _catalog only",
+		"  when asked, three pages at most, and never on docker.io or ghcr.io.",
+		"  d resolves the tag to its digest, names the other tags of that repository on",
+		"  the same digest (25 requests at most, and it says what it did not check),",
+		"  and asks for the full repository:tag. It then sends one request: DELETE",
+		"  /v2/<path>/manifests/<digest>. 202 means the registry accepted the removal:",
+		"  layers remain until it collects garbage. docker.io and ghcr.io are refused",
+		"  before sending — they delete only through their own web APIs, which the desk",
+		"  does not call. --no-registry: the view does not open. Read-only: it searches;",
+		"  d is refused.",
 	)
 
 	sect("Packages view (i, from Images › Findings)")

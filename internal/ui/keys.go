@@ -73,6 +73,12 @@ func (m *Model) onKey(k tea.KeyMsg) tea.Cmd {
 	if m.sp.open {
 		return m.onSpaceKey(k)
 	}
+	// The tag search covers them too — and the repository browser, when it
+	// was opened from there; while one of its lines is typed in, every key
+	// is text.
+	if m.ts.open {
+		return m.onTagSearchKey(k)
+	}
 	// So does the repository browser; while its name line or its filter is
 	// typed in, every key is text.
 	if m.rb.open {
@@ -113,6 +119,10 @@ func (m *Model) onKey(k tea.KeyMsg) tea.Cmd {
 		// A read, like U: not among the guarded actions, and it works in
 		// read-only mode. Its pull goes through them.
 		return m.openRepository()
+	case keyTagSearch:
+		// A read, like B: the search sends reads only and works in
+		// read-only mode. Its delete goes through the guarded actions.
+		return m.openTagSearch()
 	case "tab":
 		m.focus = (m.focus + 1) % paneCount
 		return nil

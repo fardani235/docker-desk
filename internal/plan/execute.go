@@ -28,6 +28,11 @@ func Execute(ctx context.Context, eng engine.Engine, p Plan, run *jobs.Run) erro
 	if p.ImageCopy != nil || hasCopyStep(p) {
 		return errors.New("internal error: an image copy runs between two daemons (plan.ExecuteCopy), not on one; nothing was sent")
 	}
+	// A remote delete is a request to a registry; this function speaks to
+	// a daemon. Refused likewise.
+	if p.RemoteDelete != nil || hasRemoteDeleteStep(p) {
+		return errors.New("internal error: a remote delete is a registry request (plan.ExecuteRemoteDelete), not a daemon's; nothing was sent")
+	}
 	if !p.Runnable() {
 		return errors.New("internal error: tried to execute a plan that is not runnable")
 	}
@@ -257,6 +262,8 @@ func describe(st Step) string {
 		return fmt.Sprintf("tag image %s as %s", shortID(st.ID), st.Name)
 	case OpCopyImage:
 		return fmt.Sprintf("copy image %s to another daemon", st.Name)
+	case OpDeleteRemoteTag:
+		return fmt.Sprintf("delete remote tag %s", st.Name)
 	case OpConnect:
 		return fmt.Sprintf("connect %s to %s", st.OtherName, st.Name)
 	case OpDisconnect:

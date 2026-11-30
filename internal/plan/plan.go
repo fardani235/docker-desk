@@ -31,7 +31,9 @@
 //
 // Word is the exception that is neither: it is compared with what the
 // operator types and sent nowhere. Every word a plan sets is a fixed verb,
-// a count or a tag this package has checked letter by letter.
+// a count, a tag this package has checked letter by letter, or — for a
+// remote delete — a repository:tag made of a normalised repository name and
+// such a tag.
 package plan
 
 import (
@@ -95,6 +97,10 @@ const (
 	// OpCopyImage is the one step of an image copy between two daemons.
 	// It is never sent by Execute: ExecuteCopy runs it, with two engines.
 	OpCopyImage
+	// OpDeleteRemoteTag is the one step of a remote tag's deletion: a
+	// request to a registry, not to a daemon. It is never sent by Execute:
+	// ExecuteRemoteDelete runs it (remotedelete.go).
+	OpDeleteRemoteTag
 )
 
 var opVerbs = map[Op]string{
@@ -104,6 +110,7 @@ var opVerbs = map[Op]string{
 	OpRemoveNetwork: "remove", OpConnect: "connect", OpDisconnect: "disconnect",
 	OpCreateContainer: "create", OpCopyIn: "copy", OpRename: "rename", OpPruneBuildCache: "prune",
 	OpPushImage: "push", OpTagImage: "tag", OpCopyImage: "copy",
+	OpDeleteRemoteTag: "delete",
 }
 
 func (o Op) String() string { return opVerbs[o] }
@@ -245,6 +252,12 @@ type Plan struct {
 	// by ExecuteCopy, never by Execute (openspec change
 	// copy-image-between-daemons, D6). It holds no engine.
 	ImageCopy *ImageCopySpec
+	// RemoteDelete marks the deletion of one remote tag and holds what it
+	// was confirmed on: the repository, the tag, the digest and what the
+	// sibling check found. Such a plan has exactly one OpDeleteRemoteTag
+	// step and is executed by ExecuteRemoteDelete, never by Execute: it
+	// sends nothing to a daemon.
+	RemoteDelete *RemoteDeleteSpec
 }
 
 // Runnable reports whether the plan may be confirmed.
@@ -254,16 +267,25 @@ func (p Plan) Runnable() bool {
 	}
 	// A copy is exactly one copy step with its specification, and a copy
 	// step is never part of any other plan.
-	copies := 0
+	// A remote delete likewise: one step, its specification, nothing else.
+	copies, deletes := 0, 0
 	for _, st := range p.Steps {
-		if st.Op == OpCopyImage {
+		switch st.Op {
+		case OpCopyImage:
 			copies++
+		case OpDeleteRemoteTag:
+			deletes++
 		}
 	}
-	if p.ImageCopy != nil {
+	switch {
+	case p.ImageCopy != nil && p.RemoteDelete != nil:
+		return false
+	case p.ImageCopy != nil:
 		return copies == 1 && len(p.Steps) == 1
+	case p.RemoteDelete != nil:
+		return deletes == 1 && len(p.Steps) == 1
 	}
-	return copies == 0
+	return copies == 0 && deletes == 0
 }
 
 // NotApplicable is returned instead of a Plan when an action makes no sense

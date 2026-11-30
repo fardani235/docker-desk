@@ -16,7 +16,9 @@
 //
 // With -registry it also serves a registry, in plain HTTP on a loopback
 // address ("127.0.0.1:0" picks a free port), holding a repository worth
-// browsing with B, and seeds the daemon with three images of it:
+// browsing with B and two more that share its tag latest, for the tag
+// search (L) — with manifest deletion switched on, so its delete can be
+// tried — and seeds the daemon with images of them:
 //
 //	fake-dockerd -registry 127.0.0.1:0
 //
@@ -83,7 +85,12 @@ func main() {
 			os.Exit(1)
 		}
 		reg = r
-		repo = srv.SeedRepository(reg)
+		// Three repositories that share the tag latest, and the deletion
+		// of a manifest switched on — it is off by default, as in
+		// Distribution — so that the tag search (L) and its delete can be
+		// tried here, where nothing is real.
+		reg.SetDeleteAllowed(true)
+		repo, _, _ = srv.SeedSearch(reg)
 	}
 	var err error
 	if *tcp != "" {
@@ -103,6 +110,7 @@ func main() {
 	if reg != nil {
 		fmt.Printf("fake registry listening on %s (plain HTTP, loopback)\n", reg.Host())
 		fmt.Printf("  B in the desk on Images › %s:3.28.2 browses %s\n", repo, repo)
+		fmt.Printf("  L searches a tag across its repositories; d there deletes one (this registry allows it)\n")
 	}
 	fmt.Println("Nothing here is real. Ctrl+C to stop.")
 

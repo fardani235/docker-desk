@@ -202,7 +202,7 @@ func TestTypedErrors(t *testing.T) {
 	// asked directly over https.
 	tlsSrv := httptest.NewTLSServer(http.NotFoundHandler())
 	defer tlsSrv.Close()
-	_, err = c.send(ctx, "h", tlsSrv.URL+"/v2/", "", "")
+	_, err = c.send(ctx, "h", call{}, tlsSrv.URL+"/v2/", "")
 	if KindOf(err) != KindTLS || !Fallback(err) {
 		t.Errorf("tls: %v", err)
 	}

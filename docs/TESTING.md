@@ -1999,6 +1999,151 @@ Every reason is held against a list of the library's and the standard library's 
   job's own text for it.
 - Layers above 64 MiB of window from a real build: none was found to try.
 
+## Round thirty-three: searching a tag across repositories, and deleting one
+
+OpenSpec change `search-and-delete-registry-tags`. What had to be shown: one tag asked across
+a set of repositories with one `tags/list` request each and no manifest; every result named
+`repository:tag`; a catalogue read only when asked and never on the two vendors; and the
+desk's first registry mutation — one `DELETE` of one digest, after naming the tags that share
+it, typed with the full reference, bound to the digest and the credential source it showed,
+reported as acceptance and never as space. Every row below names the test that asserts it.
+
+### The wire (`internal/registry/delete_test.go`, `internal/fakeregistry/fakeregistry_test.go`)
+
+| Test | What it shows |
+| --- | --- |
+| the existing registry suite | every read still sends `repository:<path>:pull` (task 1.1): `TestBearerChallengeAndTokenCache` asserts the scope on the token request, unchanged |
+| `TestListCatalogPagesAndScope` | `GET /v2/_catalog?n=100`; the token asked with `registry:catalog:*`; the second page only by the cursor the `Link` gave; a cursor that is not the catalogue's sends nothing |
+| `TestListCatalogRefusesAForeignLink` | a `Link` on another host is not followed and is said |
+| `TestListCatalog401IsNotAbsence` | a 401 is "this registry does not allow listing its repositories", and none of `none`, `no repositories`, `empty`, `holds no` |
+| `TestListCatalogVendorsSendNothing` | `docker.io`, `registry-1.docker.io` and `ghcr.io`: refused with their sentences and zero requests; `--no-registry` likewise |
+| `TestListCatalogDropsInvalidAndExcessNames` | names outside the grammar (traversal, upper case, an escape sequence, a space, empty) counted and not kept; one answer cut at 100 |
+| `TestHeadDigest` | one `HEAD`, the manifest `Accept` header, the digest returned; a 404; a name that is not a tag sends nothing; a missing or malformed `Docker-Content-Digest` is unreadable, not a digest |
+| `TestDeleteManifestStatuses` | 405 → `KindUnsupported` with its sentence and no word of absence, the tag still there; 202 → exactly `DELETE /v2/acme/api/manifests/<digest>`, the repository's tags gone and the same digest in another repository untouched; 404; a 401 on the delete scope → the credential sentence, the token asked with `pull,delete`, no password in the error |
+| `TestDeleteScopeIsNotThePullToken` | after a read, the delete asks its own token: one realm request, for `pull,delete` |
+| `TestDeleteManifestRefusesBeforeSending` | a tag, an empty, short, upper-case, sha512 or suffixed digest; a path with traversal, upper case, `//`, a query or a fragment; `--no-registry`; `alpine` and `ghcr.io/…` with a credential — each refused with zero requests |
+| `TestDeleteNeverLeavesTheRegistryHost` | 301, 302, 303, 307 and 308: not followed, nothing reaches the other host; a token realm on another host: refused, no `Authorization` and no realm request leave, the tag stays; the same registry with its realm on its own host deletes |
+| `TestDeleteManifestOtherStatuses` | 200, 204 and 500 are "not known", 403 is the credential limit, 429 the quota |
+| `TestVendorOf`, `TestParseRegistry` | Docker Hub by domain, wire host and configuration key; GHCR with a port, in any case, with a trailing dot; hand-built references; look-alike hosts not taken for a vendor; what is and is not a registry host |
+| `fakeregistry.TestCatalogPaging` | the fake: two pages with `n` and `last`, the `Link`, a foreign link base, a refused catalogue (task 6.1) |
+| `fakeregistry.TestDeleteSwitch` | off: `405 UNSUPPORTED`, nothing removed; on: a delete by tag is 400, by digest 202, the manifest and its tags gone in that repository only, a second delete 404; no other `DELETE` or `POST` is served (task 6.2) |
+| `fakeengine.TestSeedSearchRelationships` | the fixtures: `latest` in exactly three repositories; `latest` and `stable` — and only they — on one digest in `acme/web`; that digest also `acme/base:latest`, and not `acme/api`'s (task 6.3) |
+
+### The search (`internal/repository/search_test.go`)
+
+| Test | What it shows |
+| --- | --- |
+| `TestBuildSetDeduplicatesAndReportsInvalid` | browsed, local, added, in that order; `acme/web`, `docker.io/acme/web:latest` and a digest reference are one repository; `Not A Name` is reported and not asked; `<none>:<none>` is passed over; no tag is kept (task 2.1) |
+| `TestSearchOneRequestARepositoryExactMatch` | one `tags/list` a repository, `GET` only, no manifest; `latest-2` and `LATEST` do not match; a concealed repository carries the 401 sentence and the others are still searched; a 404 is that repository's answer |
+| `TestSearchSaysWhenTheListGoesOn` | 150 tags, the tag past the first page: `More`, not found and not absent, one request |
+| `TestSearchBudget` | 207 repositories: 200 asked, 7 counted as not asked, the hits kept (task 2.2) |
+| `TestSearchQuotaAndCancel` | a 429 on the fourth repository: stopped, the first three kept, the reset known, four requests; a cancel after two answers: two requests, two kept, six not asked (task 2.2) |
+| `TestSearchRefusesBeforeAnyRequest` | `--no-registry`, and eleven strings that are not tags (a space, traversal, a leading `-` or `.`, a slash, a query, an escape sequence, 129 characters, `*`): refused with zero requests (task 2.4) |
+| `TestCatalogRefusedForVendors` | discovery on `docker.io` and `ghcr.io` reads no credential and sends nothing |
+| `ui.TestTagSearchThreeRepositoriesThreeRows` | `latest` in three repositories is three rows, each `repository:tag`; one `tags/list` each; no manifest after the answer, none after the pointer moves the highlight, exactly one after a key; `here` on `acme/web` only — though `acme/base:latest` is the same digest (task 2.3) |
+| `ui.TestTagSearch401IsNotAbsence` | the 401 row is a row with the 401 sentence, the two other results are found, and `d` on it sends nothing |
+| `ui.TestTagSearchNoRegistry`, `e2e.TestTagSearchNoRegistry` | `--no-registry`: `L` does not open, a delete prepared or run by any path is refused, zero requests (task 2.4) |
+
+### The sibling check (`internal/repository/search_test.go`)
+
+| Test | What it shows |
+| --- | --- |
+| `TestSiblingsFindsASharedDigest` | `3.28.3`, `stable` and `3` on one digest: both siblings found; two tags compared from kept descriptions at no request, two asked by `HEAD` in text order, one `tags/list`; a kept description that is no longer fresh is asked again; no sibling is "complete" (task 3.1) |
+| `TestSiblingsStopsAtItsBudget` | 40 other tags: 25 `HEAD` requests, 15 counted as not checked, not complete — and the real sibling, last in text order, is *not* claimed absent; a list longer than one page says so; a refused list is an error, not an empty answer (task 3.2) |
+| `plan.TestRemoteDeleteConfirmationText` | the bound in words: "3 other tags of this repository were not checked", "more tags than the one page", and never "is the only tag" beside them |
+
+### The delete (`internal/plan/remotedelete_test.go`, `internal/repository/search_test.go`)
+
+| Test | What it shows |
+| --- | --- |
+| `TestRemoteDeletePlan` | `TierTyped`; the word is the whole `host/acme/api:3.28.3`; one step whose ID is exactly `/v2/acme/api/manifests/<digest>` and whose pin is the digest; `latest` in three repositories is three different words (task 4.1) |
+| `TestRemoteDeleteConfirmationText` | the digest in full, the `DELETE` path, the scope, the registry host, the sibling by name, the tags not checked, that every tag on the digest stops resolving, the garbage-collection sentence, that the desk cannot undo it, the re-resolve, the credential source — and none of `freed`, `frees`, `reclaim`, `released`, `space`, `bytes`, `MB`, `GB`, `disk` (task 4.2) |
+| `TestRemoteDeleteRefusedPlans` | `alpine`, `docker.io/…`, `index.docker.io/…` and `ghcr.io/…` give no plan, with the vendor sentence; a tag as the digest, a short digest, an invalid tag, another host or key on the reference, a traversal in the path give none either (task 4.3) |
+| `TestExecuteRemoteDeleteAccepted` | one `DELETE` of the confirmed digest; the log says accepted, `202 Accepted`, the tag and its sibling, layers remain; no word for space in the log or the status; the same digest in another repository stays |
+| `TestExecuteRemoteDeleteTagMoved` | the tag moved, or gone, since the confirmation: no `DELETE`, "the tag moved" / "no longer in the registry" |
+| `TestExecuteRemoteDeleteRegistryRefusals` | 405: the unsupported sentence, and none of `no such`, `absent`, `not found`, `gone`; a 401 on the delete scope: the credential sentence, no password anywhere in the job; a credential from another source than confirmed: nothing sent (task 4.3) |
+| `TestExecuteRemoteDeleteModes` | `--read-only`, `--no-registry`, and no client: zero requests each (task 4.4) |
+| `TestExecuteRemoteDeleteRefusesTamperedPlans` | fifteen plans that differ from what `RemoteDelete` builds — another digest, path, pin, repository, host or credential key, a short word, a `y` tier, a second step, a tag as the digest, … — send nothing; `Execute`, the daemon's executor, refuses a remote delete; a stray delete step makes a plan not runnable |
+| `TestRemoteDeleteVerb` | `OpDeleteRemoteTag` is `delete` in the operation table, and every operation has a verb (task 4.5) |
+| `repository.TestDeleteTagIsBoundToTheConfirmedDigest` | moved, gone, another credential source, a tag as the digest: no `DELETE`; otherwise exactly one, in that repository, the kept descriptions of its tags dropped |
+| `repository.TestDeleteTagRefusals`, `TestDeleteTagRegistryAnswers` | the vendors and `--no-registry` before a credential is read; a 405 and a 401 kept as the registry's answer |
+
+### The view (`internal/ui/tagsearch_test.go`)
+
+| Test | What it shows |
+| --- | --- |
+| `TestTagSearchKeyIsFreeAndReadOnly` | no action of any kind uses `L`; it opens from every kind and every pane and puts the desk back; opening sends nothing; read-only searches; the help has the section and, read-only, does not offer the delete (task 5.1) |
+| `TestTagSearchTypedLinesTakeEveryKey` | `qdLea?/DxrTc` on the tag line, a repository named `…/dlq/e-a.x_r` on the add line, `dqLweb` in the filter: text, no quit, no dialog, no request; an invalid tag and an invalid name refused in the line; Esc leaves the line, then clears the filter, then closes; the added list outlives the view (task 5.2) |
+| `TestTagSearchDeleteNeedsTheFullReference` | 70 single keys on a result send no `DELETE`; `d` opens a `TierTyped` dialog with nothing sent; `y`, Enter, `latest`, `web:latest`, `acme/web:latest`, the reference with a trailing space and another repository's reference do not confirm, and the dialog says the text does not match the full reference; the full reference sends exactly one `DELETE`; the row leaves, nothing is listed again, the daemon is sent nothing (task 5.3) |
+| `TestTagSearchDeleteIsBoundToTheDigestShown` | the tag moved while the dialog was open: the job fails with "the tag moved", no `DELETE`, the row stays |
+| `TestTagSearchDeleteUnsupported` | a registry with deletion off: the job fails with the unsupported sentence and the row stays |
+| `TestTagSearchVendorRefusals` | `ghcr.io/…`, `alpine` and `docker.io/…` rows: the vendor sentence is in the view before `d`, `d` opens no dialog and prepares nothing, the status says the sentence and "Nothing was sent", zero requests (task 5.4) |
+| `TestTagSearchDeleteFollowsTheMutationRules` | read-only: the search runs, `d` is refused, the footer does not offer it, a plan run by hand does not start; a selection on the desk: refused as one object at a time, nothing sent (task 4.4) |
+| `TestTagSearchDiscovery` | nothing is asked on opening; `ghcr.io` and `docker.io` say their sentences with zero requests; a repository is not a host; one page a request, the second only on `Tab`; no repository is asked by discovery; a refused catalogue is "does not allow listing", never `none` |
+| `TestTagSearchFromTheBrowser` | `L` in the browser: the browsed repository first in the set, the highlighted tag on the line, Esc back to the browser; the browser sends no `_catalog` |
+| `TestTagSearchLayouts` | 80×24, 120×40 and 200×50, read-only and not: every state — the three lines, results, a description, a filter with no match, the help, the confirmation — is exactly the terminal's size, and the prompt is on screen |
+| `TestTagSearchDroppedPreparation` | a key pressed while the confirmation is being built drops it: no dialog, no `DELETE` |
+
+### End to end (`internal/e2e/tagsearch_test.go`)
+
+The real binary on a pseudo-terminal, against the fake daemon and the fake registry. It runs
+without the test guard, so the session sets `HTTPS_PROXY` to a closed loopback port: nothing
+can leave the machine (DECISIONS RD27).
+
+| Test | What it shows |
+| --- | --- |
+| `TestTagSearchAndDelete` | opening sends nothing; `latest` found in three repositories with one `tags/list` each and no manifest; a key describes `acme/web:latest`, `here`; `d` names the sibling `stable`; the tag alone does not match; the full reference sends one `DELETE` of that digest in `acme/web`; `1.9.0` stays, `acme/base:latest` keeps the same digest, `acme/api:latest` stays; the job says `202 Accepted`, `latest, stable`, layers remain, and neither `freed` nor `reclaimed`; the `ghcr.io` row says the vendor sentence and sends nothing; the daemon is sent nothing (task 6.4). Screens 102–106 |
+| `TestTagSearchCompactReadOnly` | 80×24, `--read-only`: it searches and describes, `d` is refused, only `GET` reaches the registry. Screen 107 |
+| `TestTagSearchNoRegistry` | `--no-registry`: the view does not open, zero requests |
+
+### Against a real `registry:2` (task 7.3)
+
+Run once, by hand, with a temporary session that is not in the tree: `registry:2` in a
+container published on a loopback port, `REGISTRY_STORAGE_DELETE_ENABLED=true`, no
+authentication; the desk's own daemon was the fake one. Two repositories were pushed with
+`curl`: `acme/api` with `3.28.3` and `stable` on one manifest (`sha256:cb8b446e…`) and
+`3.28.2` on another; `acme/web` with `stable` and `2.0.0` on **the same manifest** as
+`acme/api:stable`.
+
+- `D` on the registry: "Page 1 of 127.0.0.1:32768's catalogue: 2 names, 2 new on the list.
+  That is every name the registry lists." — Distribution's real `_catalog`.
+- The search for `stable`: "stable: 2 found in 2 repositories asked", two rows,
+  `…/acme/api:stable` and `…/acme/web:stable`. **Search found both.**
+- `d` on `acme/api:stable`: the confirmation showed the manifest's digest and "Deleting stable
+  also removes 3.28.3 from the registry: it names the same digest." **The delete named the
+  sibling.**
+- The typed reference, then the job: "✓ the registry accepted the removal of manifest
+  sha256:cb8b446e… (202 Accepted)", "no longer resolving in …/acme/api: stable, 3.28.3", and
+  "layers remain in the registry until it collects garbage; the desk does not know when, or
+  whether, that happens". **The accepted-not-collected sentence.**
+- The registry's own log: one `DELETE`, of
+  `/v2/acme/api/manifests/sha256:cb8b446e59b4de40531c588183b7a2644865a622c0ea655814f15aee9a3bfd65`,
+  answered 202.
+- Afterwards, asked with `curl`: `acme/api` lists `3.28.2` only, `stable` and `3.28.3` answer
+  404, `3.28.2` 200; `acme/web` still lists `2.0.0` and `stable`, and both still answer 200
+  with `sha256:cb8b446e…`. **The second repository was untouched**, though it holds the digest
+  that was deleted in the first.
+
+The container and the `registry:2` image were removed afterwards.
+
+### What was run
+
+RUN_SECTION_PLACEHOLDER
+
+### Not proven
+
+- Docker Hub's and GHCR's real answers to a protocol `DELETE`: neither was contacted, by
+  design; both are refused before sending (DECISIONS RD8).
+- A real registry with token authentication. The delete scope, a refused scope, and the
+  same-host rule for the token service are shown on the fake only; the real `registry:2` ran
+  without authentication.
+- A registry that answers a delete with 200 or 204: reported as "not known" (RD20), on a
+  stand-in server only.
+- A credential helper in the delete path: the resolution is the push's and the browser's,
+  whose helper tests stand; no test runs a helper through a delete.
+- That garbage collection later removes the layers: the desk says it does not know, and
+  nothing was collected here.
+
 ## Running everything
 
 ```sh

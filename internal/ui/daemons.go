@@ -66,7 +66,7 @@ func tagCmd(gen uint64, cmd tea.Cmd) tea.Cmd {
 			}
 			return out
 		case listMsg, infoMsg, detailMsg, procMsg, changesFactsMsg, factsMsg, planMsg,
-			exportDoneMsg, filesChangesMsg, pickMsg, repoTagsMsg, repoDescMsg:
+			exportDoneMsg, filesChangesMsg, pickMsg, repoTagsMsg, repoDescMsg, tsDescMsg, tsCatalogMsg:
 			return daemonMsg{gen: gen, msg: msg}
 		}
 		return msg
@@ -107,6 +107,7 @@ func (m *Model) bind(mem *session.Member) {
 // the returned command.
 func (m *Model) switchTo(mem *session.Member) tea.Cmd {
 	m.dropRepoRequests()
+	m.dropTagSearchRequests()
 	m.closeReader() // a file being read is the previous daemon's: cancelled, and nothing kept
 	if run := m.lc.run; run != nil {
 		// The layer read is the previous daemon's and fills a cache that
@@ -132,6 +133,8 @@ func (m *Model) switchTo(mem *session.Member) tea.Cmd {
 	}
 	m.initDaemonView()
 	m.bind(mem)
+	// The operator's repository list is the session's, not a daemon's.
+	m.ts.added = keep.ts.added
 	if m.cur == nil {
 		return nil
 	}

@@ -124,7 +124,7 @@ func (c *Client) Resolve(ctx context.Context, r Ref, cred Credential, local Loca
 }
 
 func (c *Client) manifest(ctx context.Context, r Ref, cred Credential, ref string) (manifestDoc, string, string, error) {
-	body, hdr, err := c.get(ctx, r, cred, "/v2/"+r.Path+"/manifests/"+ref, manifestAccept, ManifestLimit)
+	body, hdr, err := c.get(ctx, r, cred, pullScope(r), "/v2/"+r.Path+"/manifests/"+ref, manifestAccept, ManifestLimit)
 	if err != nil {
 		return manifestDoc{}, "", "", err
 	}
@@ -156,7 +156,7 @@ func (c *Client) config(ctx context.Context, r Ref, cred Credential, d ocispec.D
 	if ok {
 		return cfg, nil
 	}
-	body, _, err := c.get(ctx, r, cred, "/v2/"+r.Path+"/blobs/"+key, "", ConfigLimit)
+	body, _, err := c.get(ctx, r, cred, pullScope(r), "/v2/"+r.Path+"/blobs/"+key, "", ConfigLimit)
 	if err != nil {
 		return Config{}, err
 	}

@@ -24,24 +24,25 @@ import (
 type hitKind int
 
 const (
-	hitPane       hitKind = iota // a pane's rectangle
-	hitKindRow                   // index: the Kind
-	hitListRow                   // index: row, key: row key, sub: the Kind
-	hitDetailsTab                // index: tab, key: tab name, sub: the Kind
-	hitDaemon                    // index: member ID
-	hitJobRow                    // index: job ID
-	hitEventRow                  // index: absolute ring position
-	hitText                      // index: a textRow
-	hitFilesRow                  // key: path
-	hitSpaceRow                  // key: row key
-	hitRepoRow                   // key: tag
-	hitAttnRow                   // key: "<member id>/<container id>"
-	hitOverlay                   // the Files, Space, Repository, Packages or Attention view
-	hitDialog                    // the open dialog's box: inert unless a row says otherwise
-	hitMenuRow                   // index: menu entry
-	hitPickerRow                 // index: item, key: item id
-	hitDaemonsRow                // key: picker entry key
-	hitFormRow                   // index: field, sub: row of the field
+	hitPane         hitKind = iota // a pane's rectangle
+	hitKindRow                     // index: the Kind
+	hitListRow                     // index: row, key: row key, sub: the Kind
+	hitDetailsTab                  // index: tab, key: tab name, sub: the Kind
+	hitDaemon                      // index: member ID
+	hitJobRow                      // index: job ID
+	hitEventRow                    // index: absolute ring position
+	hitText                        // index: a textRow
+	hitFilesRow                    // key: path
+	hitSpaceRow                    // key: row key
+	hitRepoRow                     // key: tag
+	hitAttnRow                     // key: "<member id>/<container id>"
+	hitOverlay                     // the Files, Space, Repository, Packages or Attention view
+	hitDialog                      // the open dialog's box: inert unless a row says otherwise
+	hitMenuRow                     // index: menu entry
+	hitPickerRow                   // index: item, key: item id
+	hitDaemonsRow                  // key: picker entry key
+	hitFormRow                     // index: field, sub: row of the field
+	hitTagSearchRow                // key: the result's key
 )
 
 // textRow names an editable line.
@@ -225,6 +226,9 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	case m.sp.open:
 		m.mouseSpace(h, delta)
+		return nil
+	case m.ts.open:
+		m.mouseTagSearch(h, delta)
 		return nil
 	case m.rb.open:
 		m.mouseRepo(h, delta)

@@ -296,6 +296,8 @@ type Model struct {
 	fs filesState
 	// ---- repository browser (B) ----
 	rb repoState
+	// ---- tag search (L): one tag across repositories, and its delete ----
+	ts tsState
 	// ---- attention view (H): every daemon of the session ----
 	at attnState
 	// changedAt is when a refresh last found the engine different from what
@@ -673,6 +675,16 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.onRepoDesc(msg)
 		return m, nil
 
+	case tsDescMsg:
+		m.dirty = true
+		m.onTagSearchDesc(msg)
+		return m, nil
+
+	case tsCatalogMsg:
+		m.dirty = true
+		m.onTagSearchCatalog(msg)
+		return m, nil
+
 	case shellDoneMsg:
 		m.dirty = true
 		cmd := m.onShellDone(msg)
@@ -684,6 +696,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	// Anything else belongs to the focused text input (cursor blink).
+	if m.dlg == nil && m.ts.open && m.ts.editing != tsLineNone {
+		var cmd tea.Cmd
+		m.ts.line, cmd = m.ts.line.Update(msg)
+		m.dirty = true
+		return m, cmd
+	}
 	if m.dlg == nil && m.rb.open && m.rb.editing {
 		var cmd tea.Cmd
 		m.rb.name, cmd = m.rb.name.Update(msg)
@@ -804,6 +822,11 @@ func (m *Model) onFrame(now time.Time) tea.Cmd {
 	if cmd := m.syncRepository(now); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
+	// The tag search: its job, a delete it started, and the result a key
+	// rested the highlight on.
+	if cmd := m.syncTagSearch(now); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
 
 	// 3. Jobs that finished since the last frame.
 	if fin := m.jobs.TakeFinished(); len(fin) > 0 {
@@ -851,7 +874,7 @@ func (m *Model) onFrame(now time.Time) tea.Cmd {
 		m.dirty = true
 	}
 	m.expireStatus(now)
-	if m.jobs.RunningCount() > 0 || m.preparing || m.repoBusy() || m.attnBusy() {
+	if m.jobs.RunningCount() > 0 || m.preparing || m.repoBusy() || m.tagSearchBusy() || m.attnBusy() {
 		// Spinner and elapsed times move only while something runs.
 		if next := int(now.UnixMilli()/120) % len(spinnerFrames); next != m.spinner {
 			m.spinner = next

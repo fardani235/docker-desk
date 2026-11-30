@@ -601,6 +601,10 @@ func (m *Model) onRepoKey(k tea.KeyMsg) tea.Cmd {
 		m.closeRepository()
 	case "B":
 		m.closeRepository()
+	case keyTagSearch:
+		// The tag search, over this view: the browsed repository is in
+		// its set, and the highlighted tag on its line.
+		return m.openTagSearch()
 	case "q":
 		return m.requestQuit()
 	case "?":

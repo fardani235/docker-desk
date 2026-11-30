@@ -1,0 +1,46 @@
+ Docker Desk  unix:///tmp/ddfake3089190914/d.sock  ctx default  Engine 29.0.0-fake  on fake-dockerd  ● connected
+ Daemons [◆1 /tmp/ddfake…914/d.sock ●]                                                                                                      M picker  < > focus
+┏━ ◆ Tag search — one tag across repositories; every result is repository:tag ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ tag        latest  exactly: never a pattern                                                                                                                  ┃
+┃ searches   4 repositories: 3 of local images, 1 added                                                                                                        ┃
+┃ result     latest: 3 found in 4 repositories asked · 1 gave no list · answered 0s ago                                                                        ┃
+┃   REFERENCE                                                    DIGEST               HERE                         ANSWER                                      ┃
+┃   127.0.0.1:43717/acme/api:latest  ┏━ ◆ Delete remote tag ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                    ┃
+┃ ▸ 127.0.0.1:43717/acme/web:latest  ┃                                                                                    ┃                                    ┃
+┃   127.0.0.1:43717/acme/base:latest ┃ tag        127.0.0.1:43717/acme/web:latest                                         ┃                                    ┃
+┃   ghcr.io/acme/tool                ┃ manifest   sha256:1ae25b90af67e2b370b4fe0943215d47204c5e83896143dcce79b3212469896c ┃ could not connect (connection re…  ┃
+┃                                    ┃ registry   127.0.0.1:43717                                                         ┃                                    ┃
+┃                                    ┃ login      none found                                                              ┃                                    ┃
+┃                                    ┃                                                                                    ┃                                    ┃
+┃                                    ┃ • Deletes that manifest from the repository 127.0.0.1:43717/acme/web on            ┃                                    ┃
+┃                                    ┃   127.0.0.1:43717: one request, DELETE                                             ┃                                    ┃
+┃                                    ┃   /v2/acme/web/manifests/sha256:1ae25b90af67e2b370b4fe0943215d47204c5e83896143dcce ┃                                    ┃
+┃                                    ┃   79b3212469896c, with the scope repository:acme/web:pull,delete.                  ┃                                    ┃
+┃                                    ┃ • Every tag of 127.0.0.1:43717/acme/web that names that digest stops resolving,    ┃                                    ┃
+┃                                    ┃   not only latest: the registry deletes the manifest, and a tag is a name for it.  ┃                                    ┃
+┃                                    ┃ • The registry answers 202 Accepted when it takes the removal. Layers remain until ┃                                    ┃
+┃                                    ┃   the registry collects garbage, which the desk cannot ask for or see.             ┃                                    ┃
+┃                                    ┃ • This cannot be undone from this desk: the registry keeps no tag to restore, and  ┃                                    ┃
+┃                                    ┃   only a push of the same build could bring it back.                               ┃                                    ┃
+┃                                    ┃ • Immediately before the request, 127.0.0.1:43717/acme/web:latest is resolved      ┃                                    ┃
+┃                                    ┃   again and the credential is read again; if the tag names another digest, or the  ┃                                    ┃
+┃                                    ┃   credential comes from another source, nothing is sent.                           ┃                                    ┃
+┃                                    ┃ • Only that repository is touched. Nothing on any daemon changes: local images and ┃                                    ┃
+┃                                    ┃   their tags stay.                                                                 ┃                                    ┃
+┃                                    ┃                                                                                    ┃                                    ┃
+┃                                    ┃ ▲ Deleting latest also removes stable from the registry: it names the same digest. ┃                                    ┃
+┃                                    ┃ ▲ No credential for 127.0.0.1:43717 was found in the Docker configuration: the     ┃                                    ┃
+┃                                    ┃   delete is sent without one, and the registry may refuse it.                      ┃                                    ┃
+┃                                    ┃                                                                                    ┃                                    ┃
+┃                                    ┃ Type 127.0.0.1:43717/acme/web:latest and press Enter to proceed:                   ┃                                    ┃
+┃                                    ┃ >                                                                                  ┃                                    ┃
+┃ ───────────────────────────────────┃                                                                                    ┃─────────────────── rows 1–4 of 4 ─ ┃
+┃ 127.0.0.1:43717/acme/web:latest  · ┃ Enter proceed  Esc cancel                                                          ┃                                    ┃
+┃ digest     sha256:1ae25b90af67e2b37┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                    ┃
+┃ here       here — local image 1ae25b90af67 records this digest                                                                                               ┃
+┃ delete     d deletes the manifest this tag names from 127.0.0.1:43717 — after naming the other tags on it, and only when 127.0.0.1:43717/acme/web:latest is  ┃
+┃            typed in full                                                                                                                                     ┃
+┃                                                                                                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Reading what 127.0.0.1:43717/acme/web:latest names and which other tags share it (at most 27 requests). Nothing is deleted without the confirmation.
+ ↑↓ move  e tag  a add repo  D discover  / filter  d delete…  r search again                                                                L Esc close  ? keys

@@ -621,6 +621,92 @@ both cases the same way. Credentials are the Upstream tab's, from your Docker co
 `--no-registry`: the view does not open, and says why. `--read-only`: it browses; the pull is
 refused like every other change.
 
+### Tag search — one tag across repositories, and deleting one
+
+`L`, from any pane (and from the Repository view), covers the desk with a search for **one
+tag across a set of repositories**. A tag name is not an identity — `latest` exists in many
+repositories at once — so every result is a full `repository:tag`, and the same tag in three
+repositories is three rows.
+
+Opening sends nothing. The tag line is filled from the row you were on; Enter starts one job
+(`c` cancels it): **one `tags/list` request a repository**, an exact match, no manifest. The set
+is the repository the browser holds, the repositories of the local images, and the ones you
+add with `a` (for this session). It asks at most 200 repositories and says how many it did not
+ask; a quota refusal stops it and keeps what it found.
+
+```
+tag        latest  exactly: never a pattern
+searches   4 repositories: 3 of local images, 1 added
+result     latest: 3 found in 4 repositories asked · 1 gave no list · answered 0s ago
+  REFERENCE                           DIGEST               HERE   ANSWER
+  127.0.0.1:5000/acme/api:latest                                  lists it
+▸ 127.0.0.1:5000/acme/web:latest      sha256:1ae25b90af67  here   lists it
+  127.0.0.1:5000/acme/base:latest                                 lists it
+  ghcr.io/acme/tool                                               ghcr.io: could not connect (…
+```
+
+([`docs/screens/102-tag-search.txt`](docs/screens/102-tag-search.txt); at 80×24 in read-only
+mode, [`107-tag-search-80x24-read-only.txt`](docs/screens/107-tag-search-80x24-read-only.txt).)
+
+- A `401` is that repository's answer — *it does not have this repository, or this credential
+  is not allowed to see it* — never "not found", and the others are still asked.
+- A repository with more tags than one page (100) that does not show the tag is **not known**,
+  not absent: one request cannot say. `B` on that repository answers it.
+- A result is described — one manifest request: its digest, and **HERE** as in the Repository
+  view, for its own repository — only once a key has rested the highlight on it. Results
+  arriving, and the pointer, ask nothing.
+- `D` asks one registry for a page of its catalogue (`GET /v2/_catalog?n=100`) and puts the
+  names on your list; `Tab` reads the next page, three at most, and only the page the
+  registry links to on the same host. It is never asked of `docker.io`, which serves none, or
+  of `ghcr.io`, which answers with all of GHCR. A registry that refuses is said to *not allow
+  listing its repositories* — not to hold none.
+
+**`d` deletes the highlighted result from its registry.** It is the one request the desk sends
+that changes a registry, so it is the most deliberate thing in it:
+
+1. The tag is resolved to its **digest** — that is what a registry deletes — and the other tags
+   of the same repository on that digest are looked for: one `tags/list` page, then one
+   manifest `HEAD` a tag, 25 requests at most. The confirmation names every sibling it found
+   (*Deleting latest also removes stable from the registry*) and says how many tags it did
+   **not** check; it claims "the only tag on that digest" only when it compared them all.
+2. You type the **full `repository:tag`** — `latest` alone, or `web:latest`, sends nothing.
+3. Immediately before the request the tag is resolved again and the credential read again: a
+   tag that moved, or a credential from another source than the one shown, sends nothing.
+4. One request: `DELETE /v2/<path>/manifests/<digest>`, with the scope
+   `repository:<path>:pull,delete`. It follows no redirect, and a credential is never sent to
+   a token service on another host than the registry's own.
+
+```
+┏━ ◆ Delete remote tag ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ tag        127.0.0.1:5000/acme/web:latest                                          ┃
+┃ manifest   sha256:1ae25b90af67e2b370b4fe0943215d47204c5e83896143dcce79b3212469896c ┃
+┃ registry   127.0.0.1:5000                                                          ┃
+┃ login      none found                                                              ┃
+┃ …                                                                                  ┃
+┃ ▲ Deleting latest also removes stable from the registry: it names the same digest. ┃
+┃                                                                                    ┃
+┃ Type 127.0.0.1:5000/acme/web:latest and press Enter to proceed:                    ┃
+┃ >                                                                                  ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+```
+
+([`103-tag-delete-confirm.txt`](docs/screens/103-tag-delete-confirm.txt); the job's report,
+[`105-tag-delete-accepted.txt`](docs/screens/105-tag-delete-accepted.txt); a `ghcr.io` row
+refused, [`106-tag-delete-ghcr-refused.txt`](docs/screens/106-tag-delete-ghcr-refused.txt).)
+
+`202 Accepted` is reported as what it is: the registry **accepted** the manifest's removal, and
+every tag on that digest stops resolving. **Layers remain until the registry collects
+garbage**; the desk never says space was freed, and cannot undo it. Only that repository is
+touched — the same digest in another repository stays — and nothing on any daemon changes.
+
+`docker.io` and `ghcr.io` are refused before anything is sent: *Docker Hub accepts deletion
+only through its web API, which the desk does not call*; *GHCR accepts deletion only through
+GitHub's package API, which the desk does not call*. Any other registry that answers
+`405 UNSUPPORTED` is said to *not allow manifest deletion* (a self-hosted `registry:2` needs
+`REGISTRY_STORAGE_DELETE_ENABLED=true`), and a `401` on the delete scope is said as *this
+credential cannot delete from this repository*. `--no-registry`: the view does not open.
+`--read-only`: it searches; `d` is refused.
+
 ### Push — one tag back to its registry
 
 The registry round's other half: `p` on an Images row uploads **that row's existing tag** to the
@@ -1448,6 +1534,7 @@ Press `?` inside the desk for the same list.
 | `H` | Attention: what needs a person, on every connected daemon of the session (see [Attention](#attention--is-anything-wrong-anywhere)) |
 | `F` | Files: the highlighted image's merged tree, or a container's changes over it; there, `Enter` on a container's regular file reads it (see [Files](#files--what-is-inside-an-image-and-what-a-container-wrote)) |
 | `B` | Repository: a registry's tags for the highlighted image's repository, and a pull by digest (see [Repository](#repository--a-registrys-tags-and-one-build-by-its-digest)) |
+| `L` | Tag search: one tag across repositories, every result `repository:tag`; `d` there deletes one from its registry (see [Tag search](#tag-search--one-tag-across-repositories-and-deleting-one)) |
 | `M` | the daemon picker: this session's daemons and this machine's Docker contexts (see [Several daemons](#several-daemons-in-one-session)) |
 | `>` `<` | focus the next / previous connected daemon |
 | `W` | save the focused pane's text to a file: a Details tab (Info, Inspect, Logs, Processes, Changes, Declared, Layers), the Events pane, the highlighted job's output, or a file open in Files — asks first, sends nothing (see [Capture](#capture--a-panes-text-to-a-file)) |
@@ -1582,6 +1669,12 @@ measurement · `w` export… · `d` remove… · `X` prune… · `S` or `Esc` cl
 `e` edit the repository name · `d` build times of the rows on screen · `c` cancel them · `Enter`
 pull the highlighted build by its digest · `r` ask again · `Esc` step out of a line, then clear
 the filter, then close (`B` closes too).
+**Tag search** (`L`): `e` edit the tag (Enter searches) · `a` add a repository to the set ·
+`D` discover on a registry (`_catalog`) · `Tab` the next catalogue page · `↑` `↓` `PgUp` `PgDn`
+move between results · `Enter` ask what the highlighted result names · `/` filter · `r` search
+again · `c` cancel the search · `x` clear what was added · `d` delete the highlighted tag from
+its registry… (typed with the full `repository:tag`) · `Esc` step out of a line, then clear the
+filter, then close (`L` closes too).
 **Events**: `Space` (or `f`) holds the view: the pane shows a still copy of the history
 (1000 events) with a cursor on the newest, and its title reads `‖ held +N` as new events keep
 being recorded and lists keep refreshing underneath. `↑` `PgUp` `g` hold a live view too. The
@@ -1674,6 +1767,13 @@ being careful.
   - push (`p` on Images) → type the tag being published (`3.28.3`) and press Enter. The dialog
     names the registry and the credential's source; the remote tag is created or moved and the
     desk cannot undo it. Nothing local changes. `--read-only` and `--no-registry` refuse it.
+  - delete a remote tag (`d` in the Tag search, `L`) → type the **full `repository:tag`**
+    (`registry.example.com/acme/api:3.28.3`) and press Enter; the tag alone is not the word.
+    The dialog names the manifest's digest, the other tags of that repository on it, how many
+    tags it did not check, the registry and the credential's source. The registry is asked to
+    delete that manifest; layers remain until it collects garbage, and the desk cannot undo
+    it. Nothing local changes. `docker.io` and `ghcr.io` are refused before sending;
+    `--read-only` and `--no-registry` refuse it.
   - copy to daemon (`C` on Images) → choose the destination, then type the tag being copied
     (`3.28.3`) — the short image ID for an image that arrives untagged — and press Enter. The
     dialog names both daemons in full, the platform, and whether the tag is created on the
@@ -1808,7 +1908,10 @@ only one existing tag of one image to the registry that tag names (Images, `p`):
 `--all-tags`, no platform choice, no push from the Repository view, and no push under
 `--no-registry`. It tags and untags one local reference of one image at a time (Images, `t`
 and `u`): no tag-all, no rewriting of several references, no untagging of an image's last tag
-(that is `d` remove), and no deleting of a tag in a registry. It creates containers from its seven-field form
+(that is `d` remove). In a registry it deletes one tag at a time, by its digest, from the Tag
+search (`L`, `d`): no batch delete, no delete of every tag, no remote prune, no garbage
+collection, nothing through `hub.docker.com` or GitHub's package API — so nothing on Docker Hub
+or GHCR — and no delete from the Repository view itself. It creates containers from its seven-field form
 (no networks, users, limits or TTY; no build, no compose `up`), and re-creates one only on the
 newer build its own tag names, with the configuration it already has (Changes, `A`). It never
 edits a container's configuration, never pulls for a re-create, never rolls one back and never
@@ -1874,13 +1977,20 @@ Good to know:
   frames declare a window above 64 MiB (`zstd --long=27` and above), are reported as unreadable.
   What a layer decompresses to is not bounded — a layer may honestly be large — so a small
   hostile layer can take long to read; nothing of it is held, and `c` cancels. Stack canaries are judged only for dynamically linked executables.
-- Repository (`B`): no search, no `_catalog`, nothing from `hub.docker.com` — one named
-  repository at a time, from its registry's `tags/list`. At most 1000 tags are held, the first
+- Repository (`B`): the view itself does no search and reads no `_catalog`, and nothing comes
+  from `hub.docker.com` — one named repository at a time, from its registry's `tags/list`. At most 1000 tags are held, the first
   in the registry's own order; the order shown is text order, never date. A registry that pages
   without a `Link` header shows its first page only. Build times are read only on `d`, for the
   rows on screen. A pinned pull leaves no local tag (the Engine API sends the digest in place of
   it); nothing there retags, deletes or pushes a tag — a push is Images' `p`, of a tag you already
-  have.
+  have, and a delete is the Tag search's `d`.
+- Tag search (`L`): one request a repository, so a repository longer than one page of tags that
+  does not show the tag is "not known". At most 200 repositories a search. The catalogue is a
+  discovery aid — three pages, on request, never on Docker Hub or GHCR — not a browser. The
+  sibling check before a delete reads one page of tags and sends at most 25 `HEAD` requests,
+  and says what it did not check. A delete with a credential is refused when the registry's
+  token service is on another host than the registry (the credential is not sent there), and
+  only `202` is taken for acceptance — another success code is reported as not known.
 - Files (`F`): the tree itself holds no file's contents and makes no file-level difference; the
   reader (below) is the one on-request read. A container's side is the daemon's change list
   over its image's tree: a changed file's own size and what an added directory holds are not
@@ -1923,7 +2033,10 @@ resolves, so Images › Upstream falls back to the fake daemon, which says `acme
 registry of its own, in plain HTTP on a free loopback port, holding `acme/api` (105 tags,
 arm64-only `3.29.0-rc.1` among them) and three local images of it, so `B` on
 `127.0.0.1:<port>/acme/api:3.28.2` shows `here`, `here, the tag moved upstream` and
-`same build as stable`, and `Enter` on `3.28.3` pulls it by digest — plus, for Images › Layers,
+`same build as stable`, and `Enter` on `3.28.3` pulls it by digest; beside it `acme/web` and
+`acme/base`, which share the tag `latest` with it (and, between them, one digest), so `L`
+finds `latest` three times, and `d` on `acme/web:latest` names its sibling `stable` — this
+registry allows deletion — plus, for Images › Layers,
 `acme/steps:1` and its base `acme/steps-base:1`: a history of eight steps for five layers, three
 of them config only, a sealed build argument, the base layer shared at the same depth and an
 empty layer shared at different ones, with daemon sizes that do not bind by counting, so the
@@ -2014,9 +2127,11 @@ internal/space         which bytes images share, what removing a set of them fre
                        hold the same layer content (pure)
 internal/attention     which containers need a person: the ladder, the order, the counts (pure)
 internal/changes       what differs between the image a container runs and the one its tag names (pure)
-internal/registry      the registry client: references, credentials, challenges, tags/list, manifests
+internal/registry      the registry client: references, credentials, challenges, tags/list, manifests,
+                       the catalogue, and the one request that changes a registry (a manifest DELETE)
 internal/freshness     whether a local image's tag names another build upstream (Images › Upstream)
-internal/repository    the repository browser's tags, join, session cache and build-time batch
+internal/repository    the repository browser's tags, join, session cache and build-time batch; the tag
+                       search's set and job, the sibling check, and the delete bound to its digest
 internal/forensics     what an image's own archive holds, read as one stream: findings, the SBOM's
                        packages, the installed dpkg/apk/rpm databases (with its own SQLite reader)
 internal/report        evidence files: pure serializers (json, SPDX 2.3, CycloneDX 1.5, text) of plain

@@ -56,7 +56,9 @@ type Options struct {
 // Client asks registries. It is safe for concurrent use; its token and
 // config caches live in memory only.
 type Client struct {
-	http     *http.Client
+	http *http.Client
+	// strict shares http's transport and follows no redirect.
+	strict   *http.Client
 	disabled bool
 	timeout  time.Duration
 	requests atomic.Int64
@@ -106,6 +108,9 @@ func New(opts Options) *Client {
 		c.timeout = DefaultTimeout
 	}
 	c.http = &http.Client{Transport: tr, CheckRedirect: checkRedirect}
+	c.strict = &http.Client{Transport: tr, CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+		return &Error{Kind: KindRefused, Host: via[0].URL.Host, Reason: "the registry answered the delete with a redirect, which is never followed; nothing was sent anywhere else"}
+	}}
 	return c
 }
 
@@ -167,14 +172,47 @@ func credID(c Credential) string {
 	return hex.EncodeToString(h[:8])
 }
 
-// get fetches path from r's registry, answering a challenge once. It
-// returns the body, cut off at limit, and the response headers.
-func (c *Client) get(ctx context.Context, r Ref, cred Credential, path, accept string, limit int64) ([]byte, http.Header, error) {
-	if c.disabled {
-		return nil, nil, &Error{Kind: KindRefused, Host: r.Host, Reason: "registry access is switched off (--no-registry)"}
+// pullScope is the token scope of every read of r's repository.
+func pullScope(r Ref) string { return "repository:" + r.Path + ":pull" }
+
+// call is one request to a registry: its method, its path, and the token
+// scope it needs when the registry challenges.
+type call struct {
+	method, path, accept, scope string
+	// strict marks the one request that changes a registry. No redirect is
+	// followed, and a token realm on another host than the registry's own
+	// is not sent the credential: the request fails instead.
+	strict bool
+}
+
+// get fetches path from r's registry with the given token scope, answering
+// a challenge once. It returns the body, cut off at limit, and the response
+// headers.
+func (c *Client) get(ctx context.Context, r Ref, cred Credential, scope, path, accept string, limit int64) ([]byte, http.Header, error) {
+	resp, err := c.roundTrip(ctx, r, cred, call{method: http.MethodGet, path: path, accept: accept, scope: scope})
+	if err != nil {
+		return nil, nil, err
 	}
-	u := schemeFor(r.Host) + "://" + r.Host + path
-	scope := "repository:" + r.Path + ":pull"
+	defer drain(resp)
+	if err := statusError(r.Host, resp, "the registry"); err != nil {
+		return nil, nil, err
+	}
+	body, err := readLimited(resp.Body, limit)
+	if err != nil {
+		return nil, nil, &Error{Kind: KindUnreadable, Host: r.Host, Reason: err.Error()}
+	}
+	return body, resp.Header, nil
+}
+
+// roundTrip sends q to r's registry, answering a challenge once with a
+// token for q.scope or with Basic. A 401 that stays a 401 is an error; any
+// other answer is returned for the caller to read and close.
+func (c *Client) roundTrip(ctx context.Context, r Ref, cred Credential, q call) (*http.Response, error) {
+	if c.disabled {
+		return nil, &Error{Kind: KindRefused, Host: r.Host, Reason: "registry access is switched off (--no-registry)"}
+	}
+	u := schemeFor(r.Host) + "://" + r.Host + q.path
+	scope := q.scope
 	id := credID(cred)
 
 	auth := ""
@@ -193,9 +231,9 @@ func (c *Client) get(ctx context.Context, r Ref, cred Credential, path, accept s
 		c.mu.Unlock()
 	}
 
-	resp, err := c.send(ctx, r.Host, u, accept, auth)
+	resp, err := c.send(ctx, r.Host, q, u, auth)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
 		ch := parseChallenge(resp.Header.Get("WWW-Authenticate"))
@@ -207,9 +245,9 @@ func (c *Client) get(ctx context.Context, r Ref, cred Credential, path, accept s
 		}
 		switch {
 		case ch.scheme == "bearer" && ch.realm != "":
-			tok, err := c.token(ctx, r, ch, scope, cred)
+			tok, err := c.token(ctx, r, ch, scope, cred, q.strict)
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 			c.mu.Lock()
 			c.challenges[r.Host] = ch
@@ -219,25 +257,17 @@ func (c *Client) get(ctx context.Context, r Ref, cred Credential, path, accept s
 		case ch.scheme == "basic" && cred.Password.Present():
 			auth = basic(cred.Username, cred.Password.Reveal())
 		default:
-			return nil, nil, unauthorized(r.Host, cred)
+			return nil, unauthorized(r.Host, cred)
 		}
-		if resp, err = c.send(ctx, r.Host, u, accept, auth); err != nil {
-			return nil, nil, err
+		if resp, err = c.send(ctx, r.Host, q, u, auth); err != nil {
+			return nil, err
 		}
 		if resp.StatusCode == http.StatusUnauthorized {
 			drain(resp)
-			return nil, nil, unauthorized(r.Host, cred)
+			return nil, unauthorized(r.Host, cred)
 		}
 	}
-	defer drain(resp)
-	if err := statusError(r.Host, resp, "the registry"); err != nil {
-		return nil, nil, err
-	}
-	body, err := readLimited(resp.Body, limit)
-	if err != nil {
-		return nil, nil, &Error{Kind: KindUnreadable, Host: r.Host, Reason: err.Error()}
-	}
-	return body, resp.Header, nil
+	return resp, nil
 }
 
 func unauthorized(host string, cred Credential) error {
@@ -247,32 +277,50 @@ func unauthorized(host string, cred Credential) error {
 	return &Error{Kind: KindUnauthorized, Host: host, Reason: "refused the configured credential (from " + cred.Source + ")"}
 }
 
-func (c *Client) send(ctx context.Context, host, u, accept, auth string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+// send is one HTTP request. A strict call follows no redirect at all: a
+// registry cannot move a DELETE, or the credential that goes with it, to
+// another place.
+func (c *Client) send(ctx context.Context, host string, q call, u, auth string) (*http.Response, error) {
+	method := q.method
+	if method == "" {
+		method = http.MethodGet
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, nil)
 	if err != nil {
 		return nil, &Error{Kind: KindRefused, Host: host, Reason: "the request could not be built"}
 	}
-	if accept != "" {
-		req.Header.Set("Accept", accept)
+	if q.accept != "" {
+		req.Header.Set("Accept", q.accept)
 	}
 	if auth != "" {
 		req.Header.Set("Authorization", auth)
 	}
+	client := c.http
+	if q.strict {
+		client = c.strict
+	}
 	c.requests.Add(1)
-	resp, err := c.http.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, classifyTransport(host, err)
 	}
 	return resp, nil
 }
 
-// token asks the challenge's realm for a pull token. The credential sent is
-// the one configured for the registry host — never one chosen by the realm's
-// host, so a hostile registry cannot draw out another registry's credential.
-func (c *Client) token(ctx context.Context, r Ref, ch challenge, scope string, cred Credential) (secret.Secret, error) {
+// token asks the challenge's realm for a token of the given scope. The
+// credential sent is the one configured for the registry host — never one
+// chosen by the realm's host, so a hostile registry cannot draw out another
+// registry's credential. For a strict call (the delete) the realm must be
+// the registry's own host when there is a credential to send: a credential
+// that may delete is not handed to a second host, whatever the registry
+// names.
+func (c *Client) token(ctx context.Context, r Ref, ch challenge, scope string, cred Credential, strict bool) (secret.Secret, error) {
 	ru, err := url.Parse(ch.realm)
 	if err != nil || !allowedURL(ru) {
 		return secret.Secret{}, &Error{Kind: KindRefused, Host: r.Host, Reason: "refused a token realm that is not HTTPS"}
+	}
+	if strict && cred.Present() && (!strings.EqualFold(ru.Host, r.Host) || ru.Scheme != schemeFor(r.Host) || ru.User != nil) {
+		return secret.Secret{}, &Error{Kind: KindRefused, Host: r.Host, Reason: "the registry names a token service on another host; the credential is not sent there for a delete, and nothing was deleted"}
 	}
 	q := ru.Query()
 	if ch.service != "" {
@@ -293,7 +341,7 @@ func (c *Client) token(ctx context.Context, r Ref, ch challenge, scope string, c
 	case cred.Password.Present():
 		auth = basic(cred.Username, cred.Password.Reveal())
 	}
-	resp, err := c.send(ctx, ru.Host, ru.String(), "application/json", auth)
+	resp, err := c.send(ctx, ru.Host, call{method: http.MethodGet, accept: "application/json", strict: strict}, ru.String(), auth)
 	if err != nil {
 		return secret.Secret{}, err
 	}

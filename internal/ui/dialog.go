@@ -312,6 +312,10 @@ func (m *Model) runPlan(p plan.Plan) int {
 		// The one plan with two daemons: its own job, on both.
 		return m.runCopyImage(p)
 	}
+	if p.RemoteDelete != nil {
+		// The one plan with no daemon: a request to a registry.
+		return m.runRemoteDelete(p)
+	}
 	eng := m.eng
 	id := m.startJob(p.JobTitle, p.JobTarget, func(ctx context.Context, run *jobs.Run) error {
 		return plan.Execute(ctx, eng, p, run)
@@ -475,6 +479,16 @@ func (m *Model) planBody(d *dialog, w, maxBody int) (string, []string) {
 	if p.ImageCopy != nil {
 		// A copy names two daemons, each in full: never just "the daemon".
 		ident = append(ident, m.copyIdent(p, w)...)
+	} else if rd := p.RemoteDelete; rd != nil {
+		// A remote delete names no daemon — it sends nothing to one — but
+		// the manifest, in full: that digest is what is deleted.
+		for i, part := range wrapLine(rd.Digest, max(w-11, 8)) {
+			label := strings.Repeat(" ", 11)
+			if i == 0 {
+				label = st.tone(toneDim, fit("manifest", 10)) + " "
+			}
+			ident = append(ident, label+part)
+		}
 	} else {
 		ident = append(ident, m.daemonLines(w, true)...)
 	}
@@ -538,7 +552,10 @@ func (m *Model) planBody(d *dialog, w, maxBody int) (string, []string) {
 			prompt = "Type " + st.dialogTitle.Render(word) + " to confirm, then press Enter:"
 		}
 		tail = append(tail, "", prompt, escInput(d.input.View()))
-		if d.mismatch {
+		switch {
+		case d.mismatch && p.RemoteDelete != nil:
+			tail = append(tail, st.tone(toneBad, fmt.Sprintf("That does not match the full reference %q: the repository and the tag. Nothing was sent.", word)))
+		case d.mismatch:
 			tail = append(tail, st.tone(toneBad, fmt.Sprintf("That is not %q. Nothing was sent.", word)))
 		}
 		tail = append(tail, "", m.hints("Enter", "proceed", "Esc", "cancel"))

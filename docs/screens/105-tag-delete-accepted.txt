@@ -1,0 +1,46 @@
+ Docker Desk  unix:///tmp/ddfake3089190914/d.sock  ctx default  Engine 29.0.0-fake  on fake-dockerd  ● connected
+ Daemons [◆1 /tmp/ddfake…914/d.sock ●]                                                                                                      M picker  < > focus
+┌─ 1 Kinds ────────┐┌─ 2 Containers (0) ────────────────────────────────────────────────────────────────────┐┌─ 4 Events ───────────────────────────── ● live ─┐
+│▸ Containers     0││No containers on this daemon.                                                          ││Waiting for engine events…                       │
+│  Images         5││                                                                                       ││Everything the daemon does                       │
+│  Volumes        0││                                                                                       ││shows up here as it happens.                     │
+│  Networks       3││                                                                                       ││                                                 │
+│  Compose        0││                                                                                       ││                                                 │
+│                  ││                                                                                       ││                                                 │
+│  ● 0 running     ││                                                                                       ││                                                 │
+│  ○ 0 stopped     ││                                                                                       ││                                                 │
+│                  ││                                                                                       ││                                                 │
+│                  ││                ┏━ ◆ Job #2 output ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                    │
+│                  ││                ┃                                                                                    ┃                                    │
+│                  ││                ┃ ✓ succeeded   delete remote tag 127.0.0.1:43717/acme/web:latest                    ┃                                    │
+│                  ││                ┃ started 19:59:15 · ran 2ms                                                         ┃                                    │
+│                  ││                ┃                                                                                    ┃                                    │
+│                  │└────────────────┃ deleting 127.0.0.1:43717/acme/web:latest: manifest sha256:1ae25b90af67e2b370b4fe09 ┃                                    │
+│                  │┌─ 3 Details ────┃ 43215d47204c5e83896143dcce79b3212469896c on 127.0.0.1:43717, credential: none foun ┃                                    │
+│                  ││Highlight an obj┃ d                                                                                  ┃                                    │
+│                  ││                ┃   127.0.0.1:43717/acme/web:latest still names sha256:1ae25b90af67                  ┃                                    │
+│                  ││                ┃   DELETE /v2/acme/web/manifests/sha256:1ae25b90af67e2b370b4fe0943215d47204c5e83896 ┃                                    │
+│                  ││                ┃ 143dcce79b3212469896c                                                              ┃                                    │
+│                  ││                ┃ ✓ the registry accepted the removal of manifest sha256:1ae25b90af67e2b370b4fe09432 ┃                                    │
+│                  ││                ┃ 15d47204c5e83896143dcce79b3212469896c from 127.0.0.1:43717/acme/web (202 Accepted) ┃                                    │
+│                  ││                ┃   no longer resolving in 127.0.0.1:43717/acme/web: latest, stable — and any other  ┃                                    │
+│                  ││                ┃ tag that named that digest                                                         ┃                                    │
+│                  ││                ┃   layers remain in the registry until it collects garbage; the desk does not know  ┃                                    │
+│                  ││                ┃ when, or whether, that happens                                                     ┃                                    │
+│                  ││                ┃ nothing on this daemon was changed: local images and their tags are as they were   ┃                                    │
+│                  ││                ┃                                                                                    ┃                                    │
+│                  ││                ┃ ↑↓ PgUp PgDn scroll  Esc close                                                     ┃────────────────────────────────────┘
+│                  ││                ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2 done ━┓
+│                  ││                                                                                       │┃▸ ✓ delete remote tag 127.0.0.1:43717/acme/w… 2ms┃
+│                  ││                                                                                       │┃  ✓ search tag latest · 4 repositories        5ms┃
+│                  ││                                                                                       │┃                                                 ┃
+│                  ││                                                                                       │┃                                                 ┃
+│                  ││                                                                                       │┃                                                 ┃
+│                  ││                                                                                       │┃                                                 ┃
+│                  ││                                                                                       │┃                                                 ┃
+│                  ││                                                                                       │┃                                                 ┃
+│                  ││                                                                                       │┃                                                 ┃
+│                  ││                                                                                       │┃                                                 ┃
+└──────────────────┘└───────────────────────────────────────────────────────────────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ✓ delete remote tag 127.0.0.1:43717/acme/web:latest
+ ↑↓ move  Enter output  c cancel  x clear finished  W save output                                                                      Tab pane  ? keys  q quit

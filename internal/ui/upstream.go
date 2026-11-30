@@ -65,6 +65,7 @@ func (m *Model) newUpstream() {
 		})
 	}
 	m.newRepository(client)
+	m.newTagSearch(client)
 	m.up.failed = map[string]string{}
 	m.up.described = map[string]freshness.Target{}
 }

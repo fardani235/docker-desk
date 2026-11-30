@@ -1,8 +1,14 @@
 // Package registry is the desk's registry client: reference normalisation,
 // credentials from the operator's Docker configuration, the Bearer and Basic
 // challenges, and the walk from a tag to the config of one platform's
-// build. It sends GET requests only and writes nothing to disk. See
-// docs/DECISIONS.md, round eleven (U2, U4, U5, U7, U12).
+// build. It writes nothing to disk. Every request is a read — GET, and HEAD
+// for a manifest's digest — with one exception: DeleteManifest sends one
+// DELETE for one manifest digest (delete.go), behind its own token scope,
+// its own host refusals and no redirect. Each request names the token scope
+// it needs: repository:<path>:pull for a read, registry:catalog:* for the
+// catalogue, repository:<path>:pull,delete for the delete. See
+// docs/DECISIONS.md, round eleven (U2, U4, U5, U7, U12) and round
+// thirty-three (RD1–RD4).
 package registry
 
 import (

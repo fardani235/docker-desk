@@ -62,3 +62,34 @@ func (s *Server) SeedRepository(reg *fakeregistry.Registry) string {
 	s.AddImageWithID(pushed["3.27.0"].Digest, 39_900_000, 140*24*time.Hour, repo+":stable")
 	return repo
 }
+
+// The repositories SeedSearch adds beside SandboxRepository.
+const (
+	SandboxWeb  = "acme/web"
+	SandboxBase = "acme/base"
+)
+
+// SeedSearch fills reg with what a cross-repository search and a remote
+// delete have to get right, on top of SeedRepository:
+//
+//   - latest exists in three repositories: acme/api, acme/web and acme/base;
+//   - in acme/web, latest and stable are two tags on one digest (and 1.9.0
+//     is a build of its own);
+//   - acme/base:latest is the very same manifest as acme/web:latest — one
+//     digest in two repositories — and acme/base also holds 3;
+//   - the daemon has acme/web:latest as pulled, so only that row is "here".
+//
+// It returns the three repositories as the desk names them.
+func (s *Server) SeedSearch(reg *fakeregistry.Registry) (api, web, base string) {
+	api = s.SeedRepository(reg)
+	when := time.Date(2026, 10, 5, 9, 30, 0, 0, time.UTC)
+	shared := fakeregistry.Image{OS: "linux", Arch: "amd64", Created: &when, DiffIDs: []string{"sha256:" + stableID("base", "3"), "sha256:" + stableID("web", "2")}}
+	reg.Push(SandboxWeb, "1.9.0", false, fakeregistry.Image{OS: "linux", Arch: "amd64", Created: &when, DiffIDs: []string{"sha256:" + stableID("web", "1.9.0")}})
+	latest := reg.Push(SandboxWeb, "latest", false, shared)
+	reg.AliasTags(SandboxWeb, "latest", "stable")
+	reg.Push(SandboxBase, "latest", false, shared)
+	reg.Push(SandboxBase, "3", false, fakeregistry.Image{OS: "linux", Arch: "amd64", Created: &when, DiffIDs: []string{"sha256:" + stableID("base", "3")}})
+	web, base = reg.Host()+"/"+SandboxWeb, reg.Host()+"/"+SandboxBase
+	s.AddImageWithID(latest.Digest, 28_400_000, 56*24*time.Hour, web+":latest")
+	return api, web, base
+}
