@@ -6504,3 +6504,257 @@ round. The suites were run with `TMPDIR=/tmp`: the session's own temporary direc
 characters long, which is the limit of a unix socket's path, so every test that starts the
 fake daemon fails there with `bind: invalid argument`, before and after the change; four tests
 also assume the default directory. With it, the untouched tree and the changed tree both pass.
+
+## Round thirty-two — copying marked paths out
+
+OpenSpec change [`copy-marked-paths`](../openspec/changes/copy-marked-paths/) (no new
+capability; `container-file-copy`, `files-explorer` and `mutation-safety` modified). The
+instruction for the round: apply the change as written, working autonomously — "where you would
+ask, decide and record" — and test and validate it as QA and as a security engineer would;
+vulnerable code is not accepted. The change's design D1–D11 is implemented as MK1–MK11 below;
+MK12 onward are what had to be decided or was found while building it. W3 and W5 (round
+seventeen) stand unchanged for a copy of one path.
+
+The gap it closes: copy out took one path a job and refused an existing destination, so a log
+directory with its sibling logs and the configuration that writes them was three forms, three
+destinations and a merge by hand.
+
+### MK1 — Marks are an ordered set of paths, held by the Files view
+
+**Decided:** `markSet` in `internal/ui/files.go` is a slice in mark order and a map for
+membership. It is not in `files.View`, which stays a pure derivation of the index, the filter
+and the order. A mark whose path `Index.Lookup` no longer finds is swept where the view is
+derived, when the tree is a new one; closing the view and opening it on another object clear the
+set. **Alternative:** a `marked` field on `files.Row` — the row is made again by every filter,
+order and refresh, so the mark would be copied into every derivation. **Cost:** the sweep is
+one lookup per mark per new tree, and it runs at the next drawing, not when the change list
+arrives (MK23).
+
+### MK2 — `Space` marks on a container; a page is `PgUp` `PgDn` `Ctrl+F` `Ctrl+B`
+
+**Decided:** on a container `Space` toggles the highlighted path and leaves the cursor where it
+is, as it selects in the List pane. On an image it still pages and marks nothing: a mark exists
+to be copied out, and an image cannot be copied from. **Alternative:** a new key (`m`) — two
+selection conventions in one desk. **Cost:** `Space` no longer pages in a container's Files
+view; the footer, the help and the README say so, and the other page keys are unchanged.
+
+### MK3 — Any mark means the folder form; no mark means the path form
+
+**Decided:** `o` reads the mark set when it is pressed. No marks: round seventeen's form and
+job, untouched. One mark or more: the set form, whose one field is a new folder. A single mark
+is a set. **Alternative:** one mark copies to an exact path — the same key would change its
+destination rule by count. **Cost:** to copy one path to an exact name the operator unmarks
+first; the form's title and its "New local folder" field say which rule is in force.
+
+### MK4 — One new folder, each source under its own last name; collisions and nesting refused
+
+**Decided:** a source lands at `folder/base(source)`, the name the daemon's archive already
+gives its top-level entry. The folder must not exist and its parent must; the job creates it.
+Two sources with one base, and a source inside another, are refused before anything is sent,
+with both paths named (`copySetConflict`). **Alternatives:** renaming a collision with a suffix,
+or laying sources out by their full path (`folder/var/log/nginx`) — the operator could not
+predict the result, and a full-path layout collides with a source literally named `var`;
+merging into an existing folder — the copy could not remove the folder when nothing was kept,
+and would replace files it did not create. **Cost:** two `nginx` directories take two passes.
+
+### MK5 — One archive `GET` per source, extracted by the existing `transfer.Extract`
+
+**Decided:** the job walks the marks in order; for each it calls `CopyFromContainer`, checks
+that the stat names the base it asked for, and calls `Extract` at `folder/base`. Sequential.
+`internal/transfer` is unchanged. **Alternatives:** one request with several paths — the
+Engine API takes one `path`; a multi-top-level extractor — it would relax the tested
+one-entry rule and need link tracking across archives. **Cost:** N requests, one after
+another; a hostile daemon gets N chances to answer badly, each held to one source's place.
+
+### MK6 — A failed source removes only its own tree, and the loop goes on
+
+**Decided:** each source is its own `Extract` at its own destination, so `Extract`'s clean-up
+is per-source. The job logs `failed <source>: <reason>` and continues. With at least one source
+kept it returns nil — a success with a failure in its output; with none it removes the folder
+(`os.Remove`: an empty folder only) and returns the first failure. **Alternative:** stop at the
+first failure — for a set of logs the sources already copied are the point. **Cost:** a job
+shown as succeeded can hold a failed source; the status and the last lines say `1 failed`.
+
+### MK7 — A cancel stops the source in flight and keeps the finished ones
+
+**Decided:** the in-flight request or extraction ends with the context, its tree is removed,
+no other source is started, and the job returns the context's error, so it is shown Cancelled.
+Finished sources stay; with none finished, the folder goes too. **This is the one deliberate
+difference from W5**, where a cancel of one path leaves nothing; that job is unchanged.
+**Alternative:** remove everything — discarding finished work makes the operator avoid the
+only stop control on a long copy. **Cost:** "cancelled" does not mean "nothing on disk" for a
+set; the form says so before Enter and the job lists what was kept.
+
+### MK8 — Deleted paths are left out when the form opens; a path gone later fails alone
+
+**Decided:** a mark whose node is deleted, or that lies beneath a deleted directory, is listed
+under "Left out" with its reason, not counted and never requested. With every mark left out
+Enter starts nothing. A path that vanishes between the form and its request is the daemon's 404
+and one failed source (MK6); the form does not read the change list again to narrow that gap.
+**Cost:** the gap exists, and is the reason MK6 does not stop the set.
+
+### MK9 — The job names the count, each source and the totals; a set has no fraction
+
+**Decided:** title `copy out of 3 paths`, target `<container>: 3 paths`; one line per source —
+`copied <source> to <dest> — bytes, entries`, or `failed`/`cancelled`/`not started`/`left out`
+with the reason — then `kept K of N sources in <folder>` with the totals. The status is
+`source 2 of 5 · wrote … · … entries`. No fraction: a directory's stat has no tree size.
+**Alternative:** a HEAD per source first — twice the requests for a bar that still knows
+nothing of a directory. **Cost:** no percentage on a long set.
+
+### MK10 — The set form is `formCopyOut` with a window on its mapping
+
+**Decided:** `copyForm` gained `set`, `sources`, `left` and the window's offset. The form keeps
+the container, the daemon, the count, the folder field and the resolved folder on top, the
+refusal and the keys at the bottom, and windows the mapping, the left-out list and the rules
+between them; `PgUp`/`PgDn` move the window and are never typed into the field. The two type
+notes — a symlink is copied as a link; a directory is read from the container's filesystem as
+it is now — are drawn under the source they are about. **Alternative:** a `formCopySet` kind —
+a second form lifecycle for one field. **Cost:** `copyBody` takes the dialog's height.
+
+### MK11 — The folder is made `0755` by the job, and only by the job
+
+**Decided:** `os.Mkdir(folder, 0o755)` — less the umask — in the job, after the form's
+`checkCopyOutDest`. A folder that appeared in between makes the job fail before any request,
+and what is there is not touched (`TestCopySetFolderAppearsBeforeTheJob`). **Considered:**
+`0700`, so that what a set copies is the operator's alone whatever modes the container's files
+have. Kept as designed: a single copy of a directory already takes the container's mode, files
+keep theirs under either rule, and the folder is where the operator names it. **Cost, for the
+owner:** on a shared machine with a permissive umask, a set copied under a world-readable
+parent is as readable as its files' own modes allow — as with `docker cp`.
+
+### MK12 — Decided: the mark is the List pane's `✓`, in the gutter's second cell
+
+The row's gutter was two cells, `▸` and a space. The mark takes the space: `▸✓` on the
+highlighted row, ` ✓` elsewhere, as the List draws a selection. No column moves, so a view
+without marks is drawn exactly as before. The count is on the line above the list
+(`3 marked`), counted from the set, not the rows: a mark the filter hides counts.
+
+### MK13 — Decided: `Space mark` is in the footer where it is seen, and four captures change
+
+The footer is cut on the right. Without marks `Space mark` stands before `o copy out`; with
+marks `Space mark  o copy 3 marked out` moves to the front, since what `o` will copy is the
+pair that must not be cut. **This departs from task 4.5's letter** ("the screen diff holds only
+the new files"): the footers of `49`, `50`, `56` and `57` — captures of a container's Files
+view — now hold `Space mark`, which task 1.4 asks for. They were regenerated; every other
+existing capture was put back as it was. Hiding the hint to keep four files byte-identical
+would have documented a footer the desk no longer draws. **Cost:** the footer is twelve cells
+fuller: at 120 columns `i copy in` is now the pair cut on the right where it was shown before.
+The help lists every key.
+
+### MK14 — Decided: the marks outlive the job
+
+The spec clears the marks on close and on another container, and nowhere else. The List pane
+clears its selection when a job starts; here a started set keeps its marks, so a second folder
+(a set after a failed source, say) is one key away, and the job holds its own copy of the
+paths. **Cost:** `o` again offers the same set; the same folder is refused, since it exists now.
+
+### MK15 — Decided: a deleted row can be marked, the root cannot
+
+Marking does not read the row's change: a mark can be set before the container deletes its
+path, so the form must leave deleted marks out anyway (MK8), and one rule is simpler than two.
+The root is not a row; `onFilesMarkKey` refuses it all the same, as `o` does.
+
+### MK16 — Decided: "deleted" is read from the index, not from the view's row
+
+The design checks a mark "against the view row". A marked path the filter hides, or in a closed
+directory, has no row. The form asks the index instead: the node's own change, then every
+ancestor's. It is the same fact the row's `Gone` draws.
+
+### MK17 — Decided: an ambiguous set is said when the form opens
+
+The spec refuses "before sending anything". Waiting for Enter would have the operator name a
+folder for a set that cannot be copied. The conflict is drawn in the form's pinned lines from
+the first frame, and Enter repeats it; nothing is sent either way.
+
+### MK18 — Decided: the name is gated twice, and the gate lives beside the job
+
+`copySourceRefusal` (in the form) refuses a path that is not absolute, not clean, the root, or
+whose last element cannot be one plain file name here. `copySetDest` (in the job) refuses again
+and checks that `filepath.Join(folder, base)` is directly inside the folder. The tree's paths
+are clean already — this does not depend on it. The design allowed "at most one helper" in
+`internal/files`; none was needed: the checks are about this machine's names, and stay in
+`internal/ui/copyset.go` with the job they guard.
+
+### MK19 — Decided: the set's code is `copyset.go`, not more of `copy.go`
+
+The proposal names `copy.go`. The set's form, refusals and job are 400 lines with their own
+header of rules; `copy.go` keeps the path form and gained only the dispatch.
+
+### MK20 — Found and decided: "removed what it wrote" is said only when it is so
+
+`Extract` reports how many paths it tried to remove, and says in its error when it could not
+remove them all. The set job says "left nothing" in its summary, so it looks: if a failed
+source's destination is still there after a clean-up that had something to remove, the line
+names it as left, incomplete, and the summary says so instead. When nothing was kept, the
+folder is removed with `os.Remove`, which fails on a folder that still holds anything — a
+file someone else put there included — and the job then says the folder was left.
+
+### MK21 — Decided: Cancelled only when the cancel stopped something
+
+A cancel that arrives after the last source finished changes nothing: the job returns nil and
+is shown succeeded. The job returns the context's error only when a source was in flight or
+not yet started when the context ended.
+
+### MK22 — Found: a path the change list alone names has no type
+
+Before the image is read, a changed or added path is of unknown type, so neither note of the
+spec can be chosen. Such a source says that its type is known when the daemon answers, and
+that a directory is copied with everything it holds then.
+
+### MK23 — Found: the sweep runs at the next drawing
+
+Marks are swept where the view is derived (MK1), which is the next frame or key after a new
+change list — not the message that delivers it. Every reader of the set derives the view
+first (the footer, the count, `o`), so no stale mark is drawn, counted or copied.
+
+### MK24 — Decided: names that differ only in case are left to the second gate
+
+On a filesystem that ignores case `Makefile` and `makefile` cannot both be written. Refusing
+them in the form would refuse a legitimate set on every other filesystem. The second source
+fails at `Extract`'s `O_EXCL`/`Mkdir` — "already exists: nothing is replaced" — and the first
+is kept (`TestCopySetSecondGateRefusesAnExistingName`). The README's limits say so.
+
+### MK25 — Found: `Esc` then a key within milliseconds is Alt+key, and a session lost its filter
+
+The full suite failed once in `e2e.TestCopyIn`, a session this round did not write: "a refused
+copy out read the archive 1 times". The session sends `Esc`, then `/` 15 ms later; under load
+the terminal layer reads the pair as Alt+`/`, the filter never opens, and the letters of
+`nginx.conf` reach the tree as keys — `o` opens the copy form, `n` `f` name a folder `nf`, and
+Enter copies into the test's own directory. It is the test's timing, not the desk's rule: a
+person's `Esc` and next key are far apart. **Decided:** the copy sessions, old and new, press
+`Esc` through `escThen`, which waits 120 ms before the next key. Eight runs in a row of the
+four copy sessions then passed. Other sessions that send `Esc` and a key together were left as
+they are; `make e2e` under load still times out in some of them (MK27).
+
+### MK26 — An independent review, before calling it done
+
+As ZS9 did, the change was read by a separate pass that was given the code, the tests and the
+spec — not this record — and asked to break, with a demonstration: a write outside the new
+folder, one source writing over or through another, a request before Enter or one that is not
+a `GET`, a control character reaching the terminal, contents in a job, a statement of the job
+that the disk contradicts, a stale mark, a panic or a leak, and tests that pass with the
+feature broken. **It could not break containment, the requests, the contents rule or the
+marks**: climbing and absolute names, a second top-level entry aimed at a kept source, hard
+links through a symlink an earlier source left, entries beneath a symlink, hostile bases, and a
+folder that holds something were each refused with nothing written outside. What it found, and
+what was done:
+
+| # | Finding | What was done |
+| --- | --- | --- |
+| 1 | Medium: a local error raised on an archive entry (a write that fails with `EFBIG`, `ENOSPC`; a clean-up that cannot remove) carries that entry's raw name inside the extractor's sentence, and reached the job's output and error with its escape sequences; the job dialog's own backstop dropped some and let colour through | `copyErrText` makes every control, invalid and reordering character visible in whatever the error says, without escaping twice (`copyVisible`); `TestCopyErrTextEscapesWrappedLocalErrors`, `TestCopySetJobEscapesALocalWriteError`. The single-path job had the same hole since round seventeen and now returns the same text; `TestCopyOutJobEscapesALocalError` |
+| 2 | Low: a source the daemon refused while a cancel arrived was called cancelled, and the daemon's reason was lost | cancelled only when the error is the context's own; otherwise a failed source with its reason (MK21 holds); `TestCopySetFailureDuringACancelKeepsItsReason` |
+| 3 | Low: a partial file the job could not `Lstat` was called removed | a leftover unless the path is known not to exist; `TestCopySetLeftoverItCannotSee` |
+| 4 | Low: a cancelled set that kept nothing ended on the status `wrote 4.1kB` | the last status says nothing of the copy is on this machine; `TestCopySetStatusWhenNothingIsKept` |
+| 5 | Low: 600 skipped devices under one marked directory pushed the earlier sources' results out of the job's 500 lines | twenty skipped entries a source are named and the rest counted; the totals hold a count, not the names; `TestCopySetBoundsSkippedLines` |
+| 6 | Low: a refusal naming two 1,500-character paths made the form taller than the terminal, its keys off screen | a refusal cuts a long path in its middle (the mapping shows it whole), and takes four lines at most; `TestCopySetLongConflictKeepsTheKeys` |
+| 7 | Tests: seven guards could be removed with every test passing — the escaping of the form's paths, destinations and left-out list, of the container's name in the status, target and output, the path-error branch, and the archive body's `Close` | `TestCopySetFormEscapesNames` draws the form, its scrolled pages, the status line and the job with a hostile path and container name; `TestCopySetClosesEveryArchive` |
+
+Each fix was then checked as the reviewer's were: the guard removed, and the tests run.
+Thirteen guards; eleven caught. The two that were not: the escaping of the folder in the status
+line — the folder is what the operator typed, and no test types a control character — and the
+path-error branch of `copyErrText`, which the new backstop made redundant; it was deleted.
+
+Not verified by the review, and still so: what a saved job output (`W`) holds for a job from
+before this fix is not a question any more, but no test saves a set job's output to a file; and
+a filesystem that ignores case was reasoned about (MK24), not run.

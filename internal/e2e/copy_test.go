@@ -1,8 +1,11 @@
 package e2e
 
 import (
+	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +43,17 @@ func (d *desk) webFiles(filter string) {
 		d.keys(string(r))
 	}
 	d.keys(ptyscreen.Enter, "G")
+}
+
+// escThen presses Esc and lets it be read as Esc before the next key: a key
+// that follows it within a few milliseconds is read by the terminal layer as
+// Alt+key, and is lost — "/" then never opens the filter, and the letters
+// meant for it reach the tree as keys.
+func (d *desk) escThen(keys ...string) {
+	d.t.Helper()
+	d.keys(ptyscreen.Esc)
+	time.Sleep(120 * time.Millisecond)
+	d.keys(keys...)
 }
 
 func waitFor(t *testing.T, what string, cond func() bool) {
@@ -148,11 +162,11 @@ func TestCopyIn(t *testing.T) {
 		t.Fatalf("uploads %+v", ups)
 	}
 	// The view shows it: an added directory, its contents counted.
-	d.keys(ptyscreen.Esc, "/", "a", "s", "s", "e", "t", "s", ptyscreen.Enter, "G")
+	d.escThen("/", "a", "s", "s", "e", "t", "s", ptyscreen.Enter, "G")
 	d.see("assets/", "added")
 
 	// Copy out to a path that exists: refused in the form, nothing read.
-	d.keys(ptyscreen.Esc, "/", "n", "g", "i", "n", "x", ".", "c", "o", "n", "f", ptyscreen.Enter, "G")
+	d.escThen("/", "n", "g", "i", "n", "x", ".", "c", "o", "n", "f", ptyscreen.Enter, "G")
 	d.keys("o")
 	d.see("Copy out of the container")
 	d.keys("~/assets", ptyscreen.Enter)
@@ -161,5 +175,170 @@ func TestCopyIn(t *testing.T) {
 		t.Fatalf("a refused copy out read the archive %d times", n)
 	}
 	d.keys(ptyscreen.Esc, ptyscreen.Esc, "q")
+	d.quit()
+}
+
+// markFiltered clears the Files filter, finds one path with a new one and
+// marks the last row it shows: what an operator does to mark a path deep in
+// the tree.
+func (d *desk) markFiltered(filter string, marked int) {
+	d.t.Helper()
+	d.escThen("/")
+	for _, r := range filter {
+		d.keys(string(r))
+	}
+	d.keys(ptyscreen.Enter, "G", " ")
+	d.see(fmt.Sprintf("%d marked", marked), fmt.Sprintf("o copy %d marked out", marked))
+}
+
+// archiveAsks is the path of every archive GET the fake daemon received, in
+// order.
+func archiveAsks(t *testing.T, srv *fakeengine.Server) []string {
+	t.Helper()
+	var out []string
+	for _, r := range srv.Requests() {
+		if r.Method != "GET" || !strings.HasSuffix(r.Path, "/archive") {
+			continue
+		}
+		q, err := url.ParseQuery(r.Query)
+		if err != nil {
+			t.Fatalf("query %q: %v", r.Query, err)
+		}
+		out = append(out, q.Get("path"))
+	}
+	return out
+}
+
+// localTree lists what is beneath root, one "path mode" a line, sorted.
+func localTree(t *testing.T, root string) string {
+	t.Helper()
+	var out []string
+	_ = filepath.WalkDir(root, func(p string, e os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		fi, _ := e.Info()
+		out = append(out, rel+" "+fi.Mode().String())
+		return nil
+	})
+	sort.Strings(out)
+	return strings.Join(out, " | ")
+}
+
+// TestCopyMarkedSet marks three paths of shop-web-1 — a file the container
+// added, a directory it added and a file it changed — and copies them into
+// one new folder through the real binary: the form (captured) lists where
+// each lands before anything is sent, the job sends one archive GET per
+// path in mark order, and the local tree is those three under their own
+// names. The finished job is captured too.
+func TestCopyMarkedSet(t *testing.T) {
+	srv := startFake(t, func(s *fakeengine.Server) { s.SeedDemo() })
+	d, home := launchHome(t, srv, 40, 140)
+	d.webFiles("state.db")
+	d.see("▸", "state.db", "added", "Space mark")
+	d.keys(" ")
+	d.see("▸✓", "1 marked", "o copy 1 marked out")
+	d.markFiltered("client_temp", 2)
+	d.markFiltered("nginx.conf", 3)
+	d.escThen() // the filter: the marks it hid are still counted
+	d.see("3 marked")
+	if n := srv.CountRequests("GET", `/containers/[^/]+/archive$`); n != 0 {
+		t.Fatalf("marking read the archive %d times", n)
+	}
+
+	d.keys("o")
+	d.see("Copy the marked paths out of the container", "3 marked paths to copy", "New local folder")
+	d.keys("~/dump")
+	dump := filepath.Join(home, "dump")
+	d.see("will create "+dump, filepath.Join(dump, "state.db"), filepath.Join(dump, "client_temp"), filepath.Join(dump, "nginx.conf"), "Enter copy 3 paths")
+	d.shot("100-copy-set-form")
+	if n := srv.CountRequests("GET", `/containers/[^/]+/archive$`); n != 0 {
+		t.Fatalf("the set form read the archive %d times", n)
+	}
+	if _, err := os.Lstat(dump); err == nil {
+		t.Fatal("the form made the folder")
+	}
+	d.keys(ptyscreen.Enter)
+	d.see("copy out of 3 paths")
+	want, _ := srv.ContainerFile("shop-web-1", "/etc/nginx/nginx.conf")
+	waitFor(t, "the last source", func() bool {
+		fi, err := os.Lstat(filepath.Join(dump, "nginx.conf"))
+		return err == nil && fi.Size() == int64(len(want.Content))
+	})
+	// The finished job, read in the Jobs pane.
+	d.escThen("5", ptyscreen.Enter)
+	d.see("succeeded", "copy out of 3 paths", "shop-web-1: 3 paths",
+		"copied /var/lib/nginx/state.db to", "copied /var/cache/nginx/client_temp to", "copied /etc/nginx/nginx.conf to",
+		"kept 3 of 3 sources", "nothing was changed on the daemon")
+	d.shot("101-copy-set-job")
+
+	if got, want := localTree(t, dump), ". drwxr-xr-x | client_temp drwxr-xr-x | client_temp/00000001 -rw------- | nginx.conf -rw-r--r-- | state.db -rw-r-----"; got != want {
+		t.Fatalf("the local tree:\n%s\nwant\n%s", got, want)
+	}
+	for local, in := range map[string]string{"state.db": "/var/lib/nginx/state.db", "nginx.conf": "/etc/nginx/nginx.conf", "client_temp/00000001": "/var/cache/nginx/client_temp/00000001"} {
+		f, _ := srv.ContainerFile("shop-web-1", in)
+		if got, err := os.ReadFile(filepath.Join(dump, local)); err != nil || string(got) != string(f.Content) {
+			t.Fatalf("%s differs from the container's %s: %v", local, in, err)
+		}
+	}
+	// One GET per path, in the order they were marked; nothing else written
+	// on this machine, nothing changed on the daemon.
+	if got, want := strings.Join(archiveAsks(t, srv), " "), "/var/lib/nginx/state.db /var/cache/nginx/client_temp /etc/nginx/nginx.conf"; got != want {
+		t.Fatalf("archive requests %q, want %q", got, want)
+	}
+	if es, _ := os.ReadDir(home); len(es) != 1 {
+		t.Fatalf("the home folder holds %d entries beside the new folder", len(es)-1)
+	}
+	for _, r := range srv.Requests() {
+		if r.Mutating() {
+			t.Fatalf("a set copy sent %s", r)
+		}
+	}
+	d.keys(ptyscreen.Esc, "q")
+	d.quit()
+}
+
+// TestCopyMarkedSetWithAMissingPath copies three marked paths in read-only
+// mode when the first has gone by the time its archive is asked for: that
+// source fails with the daemon's message and leaves nothing, the other two
+// are copied, and the job succeeds and says which.
+func TestCopyMarkedSetWithAMissingPath(t *testing.T) {
+	srv := startFake(t, func(s *fakeengine.Server) { s.SeedDemo() })
+	d, home := launchHome(t, srv, 40, 140, "--read-only")
+	d.webFiles("nginx.pid")
+	d.keys(" ")
+	d.see("1 marked")
+	d.markFiltered("state.db", 2)
+	d.markFiltered("nginx.conf", 3)
+	d.escThen("o")
+	d.see("Copy the marked paths out of the container", "3 marked paths to copy")
+	// The pid file goes away between the form and its request.
+	srv.FailNext("GET", `/containers/[^/]+/archive$`, 404, "Could not find the file /run/nginx.pid in container shop-web-1", 1)
+	d.keys("~/logs", ptyscreen.Enter)
+	logs := filepath.Join(home, "logs")
+	want, _ := srv.ContainerFile("shop-web-1", "/etc/nginx/nginx.conf")
+	waitFor(t, "the last source", func() bool {
+		fi, err := os.Lstat(filepath.Join(logs, "nginx.conf"))
+		return err == nil && fi.Size() == int64(len(want.Content))
+	})
+	d.escThen("5", ptyscreen.Enter)
+	d.see("succeeded", "copy out of 3 paths",
+		"failed /run/nginx.pid:", "Could not find the file", "nothing of it was written",
+		"copied /var/lib/nginx/state.db to", "copied /etc/nginx/nginx.conf to",
+		"kept 2 of 3 sources", "1 failed and left nothing", "only read (GET)")
+	if got, want := localTree(t, logs), ". drwxr-xr-x | nginx.conf -rw-r--r-- | state.db -rw-r-----"; got != want {
+		t.Fatalf("the local tree:\n%s\nwant\n%s", got, want)
+	}
+	// Every source was asked for, the failed one included, and in order.
+	if got, want := strings.Join(archiveAsks(t, srv), " "), "/run/nginx.pid /var/lib/nginx/state.db /etc/nginx/nginx.conf"; got != want {
+		t.Fatalf("archive requests %q, want %q", got, want)
+	}
+	for _, r := range srv.Requests() {
+		if r.Mutating() {
+			t.Fatalf("a read-only set copy sent %s", r)
+		}
+	}
+	d.keys(ptyscreen.Esc, "q")
 	d.quit()
 }

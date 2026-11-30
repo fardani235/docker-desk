@@ -689,7 +689,7 @@ func (m *Model) formBody(d *dialog, w, maxBody int) (string, []string) {
 		return "Create container", m.createBody(d, w, maxBody)
 	}
 	if d.form == formCopyOut || d.form == formCopyIn {
-		return m.copyBody(d, w)
+		return m.copyBody(d, w, maxBody)
 	}
 	if d.form == formSaveImage {
 		return m.saveBody(d, w)

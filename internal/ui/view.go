@@ -868,8 +868,9 @@ func (m *Model) helpLines(w int) []string {
 	row("Enter", "a container, on a regular file: read that file and show its text (a job)")
 	row("a", "a container: read the image's archive from any row, when Enter is a file's")
 	row("↑ ↓  or  k j", "one row")
-	row("PgUp PgDn", "one page")
+	row("PgUp PgDn", "one page; Ctrl+F and Ctrl+B too (and Space on an image, where nothing is marked)")
 	row("g  G", "first / last row")
+	row("Space", "a container: mark the highlighted path for a copy out, or unmark it (sends nothing)")
 	row("→  Enter  l", "open a directory (again: to its first entry)")
 	row("←  h", "close a directory, or go to the one it is in")
 	row("s", "order by name or by size (largest first; directories by their files)")
@@ -877,6 +878,7 @@ func (m *Model) helpLines(w int) []string {
 	row("w", "export the listing: text or json, names escaped (asks first)")
 	row("r", "a container: read its change list again (GET /containers/{id}/changes)")
 	row("o", "a container: copy the highlighted path out to a path on this machine (a job)")
+	row("o", "a container, with paths marked: copy the marked paths out into one new folder (a job)")
 	if m.readOnly {
 		row("i", "a container: copy a local path in — refused in read-only mode")
 	} else {
@@ -904,6 +906,11 @@ func (m *Model) helpLines(w int) []string {
 		"  A local path that exists is never replaced, and a copy out that fails or is",
 		"  cancelled removes what it wrote. Modes are copied, ownership is not; links",
 		"  stay links; devices, FIFOs and sockets are skipped and listed in the job.",
+		"  With paths marked (Space), o copies the set into one new folder, each path",
+		"  under its own name: one archive GET per path, in the order marked. Two",
+		"  marked paths with the same name, or one inside another, are refused first.",
+		"  A path that fails removes what it wrote and the rest are still copied; a",
+		"  cancel removes the path in flight and keeps the ones already copied.",
 		"  Enter on a regular file of a container reads that one path (one GET of the",
 		"  container's archive, allowed in read-only mode) from its filesystem as it",
 		"  is now. At most 1 MiB, 10,000 lines and 2 KiB a line are kept, and every",

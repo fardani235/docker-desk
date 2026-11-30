@@ -154,6 +154,15 @@ func (m *Model) onFormKey(k tea.KeyMsg) tea.Cmd {
 	if d.formBusy {
 		return nil
 	}
+	if d.form == formCopyOut && d.cp != nil && d.cp.set && (key == "pgup" || key == "pgdown") {
+		// The set form's mapping scrolls; the window is clamped when drawn.
+		page := max(d.cp.mapPage-1, 1)
+		if key == "pgup" {
+			page = -page
+		}
+		d.cp.mapOff = max(d.cp.mapOff+page, 0)
+		return nil
+	}
 	f := &d.fields[d.focus]
 	switch key {
 	case "tab", "shift+tab":

@@ -38,6 +38,14 @@ import (
 //
 // In both directions the destination is the path named, never a folder the
 // source is put in (W3), and its parent must exist.
+//
+// With paths marked (Space, files.go), o copies the set instead (round
+// thirty-two, MK1–MK12): the form asks for one new folder, lists where each
+// marked path will land — folder/base(path) — and refuses a set whose names
+// would be ambiguous. The job sends one archive GET per path, in mark order,
+// and extracts each with the same transfer.Extract at its own place. A
+// source that fails, or is in flight when the job is cancelled, removes what
+// it wrote; the sources that finished are kept. See copyset.go.
 
 // The two copy forms' fields.
 const (
@@ -56,6 +64,16 @@ type copyForm struct {
 	path string
 	// cancel stops copy-in's walk of the source when the form is closed.
 	cancel context.CancelFunc
+
+	// set is folder mode: o with paths marked (copyset.go). sources are the
+	// marked paths that will be copied, in mark order; left the marked
+	// paths that will not be, each with its reason. mapOff is the first
+	// line of the mapping's window, mapPage how many lines it shows.
+	set     bool
+	sources []copySetSource
+	left    []copySetLeft
+	mapOff  int
+	mapPage int
 }
 
 // copyWatch is a copy-in job the Files view waits for, to read the
@@ -75,6 +93,10 @@ func (m *Model) onFilesCopyKey(key string, here *files.Row) {
 	}
 	if key == "i" && m.readOnly {
 		m.setStatus(toneWarn, "Read-only mode: copying into a container is disabled. Nothing was sent to the daemon.")
+		return
+	}
+	if key == "o" && fs.marks.len() > 0 {
+		m.openCopySet() // the marked set, whatever is highlighted
 		return
 	}
 	if here == nil {
@@ -141,6 +163,9 @@ func checkCopyOutDest(abs string) string {
 // submitCopyOut is Enter in the copy-out form: the checks, then the job.
 func (m *Model) submitCopyOut() tea.Cmd {
 	d := m.dlg
+	if d.cp.set {
+		return m.submitCopySet()
+	}
 	abs, err := m.copyLocal(d.formText())
 	if err != nil {
 		d.formErr = capitalise(esc(err.Error())) + "."
@@ -208,7 +233,11 @@ func (m *Model) startCopyOut(cp *copyForm, abs string) int {
 			default:
 				r.Logf("nothing was written on this machine")
 			}
-			return err
+			if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+				return err // the cancel, known by its identity
+			}
+			// A local error can carry an archive entry's name: as text.
+			return errors.New(copyErrText(err))
 		}
 		r.Logf("wrote %s — %s — to %s", humanBytes(tree.Bytes), copyWords(tree), esc(abs))
 		if readOnly {
@@ -319,9 +348,12 @@ func (m *Model) copyRereadStatus() {
 
 // copyBody lays out the two copy forms: the container and the daemon, the
 // fields, the absolute paths they resolve to, the rule and the effects.
-func (m *Model) copyBody(d *dialog, w int) (string, []string) {
+func (m *Model) copyBody(d *dialog, w, maxBody int) (string, []string) {
 	st := m.st
 	cp := d.cp
+	if cp.set {
+		return m.copySetBody(d, w, maxBody)
+	}
 	var body []string
 	kv := func(k, v string, t tone) {
 		for i, part := range wrapLine(v, max(w-11, 10)) {

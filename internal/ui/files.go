@@ -65,6 +65,65 @@ func (r *filesRun) snapshot() (forensics.Progress, *files.Index, string) {
 	return r.prog, r.ix, r.plat
 }
 
+// markSet is the paths marked for a copy out, in the order they were marked
+// (docs/DECISIONS.md, round thirty-two, MK1). A mark is a path, not a row:
+// the rows are made again by every filter, order and refresh, and the set is
+// not. It holds raw container paths — they are escaped where they are drawn.
+type markSet struct {
+	order []string
+	in    map[string]bool
+}
+
+// toggle marks an unmarked path and unmarks a marked one; it reports
+// whether the path is marked afterwards.
+func (s *markSet) toggle(p string) bool {
+	if s.in[p] {
+		s.drop(p)
+		return false
+	}
+	if s.in == nil {
+		s.in = map[string]bool{}
+	}
+	s.in[p] = true
+	s.order = append(s.order, p)
+	return true
+}
+
+func (s *markSet) has(p string) bool { return s.in[p] }
+
+func (s *markSet) len() int { return len(s.order) }
+
+// list is the marked paths in mark order, as a copy: what a form or a job
+// is given does not change when the set does.
+func (s *markSet) list() []string { return append([]string(nil), s.order...) }
+
+// drop unmarks one path; the others keep their order.
+func (s *markSet) drop(p string) {
+	if !s.in[p] {
+		return
+	}
+	delete(s.in, p)
+	for i, q := range s.order {
+		if q == p {
+			s.order = append(s.order[:i:i], s.order[i+1:]...)
+			break
+		}
+	}
+}
+
+func (s *markSet) clear() { s.order, s.in = nil, nil }
+
+// sweep drops every mark whose path the tree no longer holds. A path the
+// filter hides, or one in a closed directory, is still in the index and
+// stays marked.
+func (s *markSet) sweep(ix *files.Index) {
+	for _, p := range s.list() {
+		if ix.Lookup(p) == nil {
+			s.drop(p)
+		}
+	}
+}
+
 type filesChangesMsg struct {
 	seq         uint64
 	containerID string
@@ -129,6 +188,10 @@ type filesState struct {
 	top      bool
 	curShown bool
 
+	// marks is the set Space builds on a container, for o to copy out. It
+	// is cleared when the view closes or opens on another object.
+	marks markSet
+
 	// copyWatch is a copy-in job whose end makes the view read the change
 	// list again; copyReread marks that read, copyOK how the job ended.
 	copyWatch  *copyWatch
@@ -180,6 +243,7 @@ func (m *Model) openFiles() tea.Cmd {
 		// Another object: from the top, keeping the order, which is the
 		// operator's choice rather than the object's.
 		fs.expanded, fs.expVer, fs.cursor, fs.filter, fs.off = map[string]bool{}, fs.expVer+1, "", "", 0
+		fs.marks.clear() // a mark is of one container's tree
 	}
 	if fs.expanded == nil {
 		fs.expanded = map[string]bool{}
@@ -216,6 +280,7 @@ func (m *Model) closeFiles() {
 	fs := &m.fs
 	m.closeReader() // what it read goes with it
 	fs.open, fs.typing = false, false
+	fs.marks.clear()                         // a copy already started holds its own list of paths
 	fs.copyWatch, fs.copyReread = nil, false // a copy-in still running keeps going; the view no longer waits for it
 	if fs.run != nil {
 		m.jobs.Cancel(fs.run.jobID)
@@ -448,6 +513,11 @@ func (m *Model) filesView() (files.View, *files.Index) {
 	ix := m.filesTree()
 	mm := &fs.memo
 	if mm.ix != ix || mm.expVer != fs.expVer || mm.filter != fs.filter || mm.order != fs.order || mm.view.Rows == nil && ix != nil {
+		if mm.ix != ix && ix != nil {
+			// The tree was made again — the change list was read, or the
+			// image's archive was: a mark whose path left it is dropped.
+			fs.marks.sweep(ix)
+		}
 		mm.ix, mm.expVer, mm.filter, mm.order = ix, fs.expVer, fs.filter, fs.order
 		mm.view = files.Flatten(ix, fs.expanded, fs.filter, fs.order)
 		if mm.view.Rows == nil {
@@ -488,6 +558,10 @@ func (m *Model) onFilesKey(k tea.KeyMsg) tea.Cmd {
 	var here *files.Row
 	if cur >= 0 {
 		here = &v.Rows[cur]
+	}
+	if key == " " && fs.kind == KindContainers {
+		m.onFilesMarkKey(here) // on a container Space marks; the page keys still page
+		return nil
 	}
 	switch key {
 	case "esc", "F":
@@ -582,6 +656,25 @@ func (m *Model) onFilesKey(k tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
+// onFilesMarkKey is Space on a container: the highlighted path goes into
+// the mark set, or out of it, and the cursor stays where it is. Nothing is
+// sent, so read-only mode allows it. A path the container deleted can be
+// marked — the copy form leaves it out and says why — the root cannot.
+func (m *Model) onFilesMarkKey(here *files.Row) {
+	fs := &m.fs
+	if here == nil {
+		m.setStatus(toneDim, "Nothing is highlighted: move to a path first.")
+		return
+	}
+	p := here.Node.Path
+	if p == "/" || p == "" {
+		m.setStatus(toneDim, "A copy takes paths inside the container, not its whole root: move to one first.")
+		return
+	}
+	fs.cursor = p
+	fs.marks.toggle(p)
+}
+
 // clearFilesFilter drops the filter and keeps the cursor on its path: the
 // directories above it are opened, so it is still on screen.
 func (m *Model) clearFilesFilter() {
@@ -643,9 +736,21 @@ func (m *Model) filesHints() []string {
 	if fs.run != nil {
 		pairs = append(pairs, "c", "cancel")
 	}
+	// With paths marked, what o will copy comes first: the footer is cut
+	// on the right, and this is the pair that must not be.
+	marks := 0
+	if fs.kind == KindContainers {
+		marks = fs.marks.len()
+	}
+	if marks > 0 {
+		pairs = append(pairs, "Space", "mark", "o", fmt.Sprintf("copy %d marked out", marks))
+	}
 	pairs = append(pairs, "↑↓", "move", "→←", "open", "s", "order", "/", "filter", "w", "export")
 	if fs.kind == KindContainers {
-		pairs = append(pairs, "r", "changes", "o", "copy out")
+		pairs = append(pairs, "r", "changes")
+		if marks == 0 {
+			pairs = append(pairs, "Space", "mark", "o", "copy out")
+		}
 		if !m.readOnly {
 			pairs = append(pairs, "i", "copy in")
 		}
@@ -853,9 +958,16 @@ func (m *Model) filesBox(w, h int) []string {
 		r := i - rowsAt
 		m.recordRow(len(body), hitFilesRow, paneNone, r, 0, v.Rows[r].Node.Path)
 		text := m.filesRowText(v.Rows[r], cols, ix)
-		if r == cur {
+		// The gutter is the List pane's: ▸ the cursor, ✓ a mark.
+		marked := fs.marks.has(v.Rows[r].Node.Path)
+		switch {
+		case r == cur && marked:
+			body = append(body, st.selected.Render("▸✓"+fit(ansi.Strip(text), inner-2)))
+		case r == cur:
 			body = append(body, st.selected.Render("▸ "+fit(ansi.Strip(text), inner-2)))
-		} else {
+		case marked:
+			body = append(body, " "+st.tone(toneAccent, "✓")+text)
+		default:
 			body = append(body, "  "+text)
 		}
 	}
@@ -904,6 +1016,10 @@ func (m *Model) filesShowingLines(w int, v files.View, ix *files.Index) []string
 	}
 	if fs.filter != "" {
 		parts = append(parts, fmt.Sprintf("%s of %s searched", files.Plural(v.Matches, "match", "matches"), files.Count(v.Searched)))
+	}
+	if n := fs.marks.len(); n > 0 {
+		// Counted from the set, not the rows: a mark the filter hides counts.
+		parts = append(parts, st.tone(toneAccent, fmt.Sprintf("%d marked", n)))
 	}
 	out := []string{fit(strings.Join(parts, st.tone(toneDim, " · ")), w)}
 	if fs.filter != "" && v.MayMiss {

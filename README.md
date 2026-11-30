@@ -990,6 +990,16 @@ their files); `/` filters by path, case ignored, showing every match with the di
 hold it and counting the matches among the paths searched. `Esc` clears the filter and keeps
 the cursor on its path. Long names are cut on the left, so the end of a name stays visible.
 
+**Marking.** On a container, `Space` marks the highlighted path, or unmarks it, without moving
+the cursor: the row gets a `✓` in the gutter, and the line above the list and the footer say how
+many are marked. Marks are for `o`, which copies the marked set out (below). A mark follows its
+path through filtering, ordering and a re-read of the change list — a path the filter hides
+stays marked and is still counted — and is dropped when its path leaves the tree. Closing the
+view, or opening it on another container, clears them. Marking sends nothing and works in
+read-only mode. `Space` no longer pages in a container's Files view: a page is
+`PgUp` `PgDn` `Ctrl+F` `Ctrl+B`. On an image, where nothing can be copied out, `Space` still
+pages and marks nothing.
+
 **Names are hostile.** Whoever built the image chose them. Every name is escaped before it is
 drawn or written — a newline as `\n`, other control characters, `DEL` and invalid UTF-8 as
 `\xNN`, an invisible format character (a bidirectional override, a zero-width space, a line
@@ -1048,7 +1058,8 @@ mode), as a job with progress that `c` cancels.
   order and filter. While it is open every key and wheel notch is the reader's; a click
   reaches nothing. Before the image's tree is read, `a` reads the archive from any row.
 
-**Copying, out and in.** On a container, `o` and `i` copy the highlighted path between the
+**Copying, out and in.** On a container, `o` and `i` copy the highlighted path — or, for `o`,
+the marked paths — between the
 container and this machine — with the reader, the only times the desk reads a container file's contents, and only
 the path asked for, streamed and never drawn. On an image both keys say copies are between a
 container and this machine, and open nothing.
@@ -1071,6 +1082,45 @@ container and this machine, and open nothing.
   `..` or a path beneath one of its own symlinks stops the copy. If the copy fails or is
   cancelled (`c` in the Jobs pane), everything it wrote is removed and the job says what. It
   only reads the daemon, so it works in read-only mode, and its job says nothing was changed.
+- **`o` with paths marked copies the set into one new folder.** The form asks for one folder
+  that does not exist yet — the copy creates it, and its parent must exist — and lists, before
+  you press Enter, every marked path beside the absolute path it will be written at:
+  `folder/name`, the path's own last name. `/var/log/nginx`, `/var/log/app.log` and
+  `/etc/nginx/nginx.conf` into `~/dump` make `~/dump/nginx/` with its tree, `~/dump/app.log` and
+  `~/dump/nginx.conf`. One mark is a set too: the folder rule does not change with the count,
+  and with no marks `o` is the single copy above, unchanged.
+  - **Refused before anything is sent:** a folder that exists (file, folder or link) or whose
+    parent does not; two marked paths with the same last name (`/etc/nginx` and
+    `/var/log/nginx` would both be `nginx`); and a marked path inside another marked path (the
+    same files twice). The form names both paths; unmark one and copy it on its own. Nothing is
+    renamed and nothing is merged into an existing folder.
+  - **Left out, and said:** a marked path the container deleted, or one beneath a directory it
+    deleted, is listed with the reason and not asked for; the rest still copy. When every mark
+    is left out, Enter starts nothing.
+  - **One job, one request a path.** The daemon's archive route takes one path, so the job sends
+    one `GET /containers/{id}/archive` per marked path, in the order you marked them, and
+    extracts each at its own place with the same rules as a single copy. The job's title and
+    target name the count (`copy out of 3 paths`), its output has one line per path — copied,
+    with its entries and bytes, or failed, with the reason — then the totals, and never a
+    file's contents. There is no percentage for a set: a directory's size is not known before
+    it is read. The status says `source 2 of 5` and the running bytes.
+  - **A path that fails costs only itself.** What it wrote is removed, and the job goes on to
+    the next path — a log rotated away between the form and its request fails with the daemon's
+    message and the others are still copied. The job succeeds when at least one path was
+    copied, with the failure in its output; when none was, the new folder is removed and the
+    job fails.
+  - **Cancelling keeps what is finished.** `c` stops the path being read, removes what it
+    wrote and starts no other; the paths already copied stay, the job is shown as cancelled and
+    says which were kept. This is the one deliberate difference from a single copy, where a
+    cancel leaves nothing: a log directory can take a long time, and the finished paths are the
+    point. If the cancel comes during the first path, nothing is left, the folder included.
+  - **A symlink and a directory, said in the form.** A marked symlink is copied as a link and
+    its target is not read. A marked directory is read from the container's filesystem as it is
+    when the daemon answers, so it may hold paths the tree does not show — for a directory of
+    logs, that is the point.
+  - **Nothing outside the folder.** Every path is written at `folder/name` and beneath it; a
+    name that is not one plain file name, an archive entry that climbs out, and a name already
+    there are each refused for that path alone. The folder is removed only when it is empty.
 - **`i` copy a local path in to the highlighted path.** The form asks for the local source and
   the container destination, filled in with the highlighted path. Enter walks the source (off
   the screen's thread; Esc stops it) and refuses a source that does not exist, cannot be read,
@@ -1084,13 +1134,18 @@ container and this machine, and open nothing.
   view's usual rules: no size for what the container added, the image's size for a changed
   file. Read-only mode refuses `i` before any form opens.
 - **Ownership and times.** Contents and permission bits are copied; ownership is not. What you
-  copy out belongs to you (set-id and sticky bits are not applied, times are not restored);
+  copy out belongs to you (set-id and sticky bits are not applied, times are not restored); the
+  folder a marked set is copied into is made by the copy, as yours, with mode `0755` less your
+  umask — it is not any marked path's mode;
   what you copy in gets the daemon's default owner — root, as with `docker cp` without `-a` —
   and the modification time the source had.
 
 The copy-in form and its confirmation, captured:
 [`docs/screens/56-copy-in-form.txt`](docs/screens/56-copy-in-form.txt) and
-[`docs/screens/57-copy-in-confirm.txt`](docs/screens/57-copy-in-confirm.txt).
+[`docs/screens/57-copy-in-confirm.txt`](docs/screens/57-copy-in-confirm.txt). The form for a
+marked set, and its finished job:
+[`docs/screens/100-copy-set-form.txt`](docs/screens/100-copy-set-form.txt) and
+[`docs/screens/101-copy-set-job.txt`](docs/screens/101-copy-set-job.txt).
 
 **Export.** `w` writes the listing through the evidence dialog below — text (one path per line,
 tab-separated) or JSON — with every path's type, size, mode and layer and, for a container,
@@ -1762,7 +1817,7 @@ setting a re-create does not reproduce — privilege, capabilities, devices, sec
 custom runtime, kernel settings, tmpfs, DNS and host overrides, links, a non-default log driver,
 a read-only root filesystem, auto-remove, shared namespaces, a fixed address, and the rest named
 in [Changes](#re-creating-it-on-the-new-build) — is refused, each setting named. It copies files
-in or out only from the Files view, one path at a time. It has no builder; the build cache is
+in or out only from the Files view: one path in, and one path or the marked set out. It has no builder; the build cache is
 only ever reclaimed through Docker's own build-cache prune (Space, `b`), whose final set the
 daemon decides — no single cache record can be removed, and no `until`, size or filter is sent.
 Images, volumes and networks are never pruned through a prune endpoint: each listed object is
@@ -1835,8 +1890,14 @@ Good to know:
   10,000 lines and 2 KiB a line, as text. No image file is read. No hex view, no editor, no
   search, no export or copy of what is shown, no following a symlink, no device, FIFO or
   socket, and no snapshot: it is the container's file as the daemon read it at that moment.
-- Copies (`o`, `i`): one path between one container and this machine — not between containers
-  or daemons, no globs, no local file browser, no copy from an image. An existing local path is
+- Copies (`o`, `i`): one path in, and one path or the paths marked in one container's tree
+  out, between one container and this machine — not between containers
+  or daemons, no globs, no select-all, no local file browser, no copy from an image, no set
+  copied in, and no raw `.tar` saved. A marked set goes into one new folder under each path's
+  own last name: two marked paths with the same name, or one inside another, are refused, not
+  renamed; the requests are sequential, and a set has no percentage. On a filesystem that
+  ignores case, two marked names that differ only in case cannot both be written: the second
+  fails and the first is kept. An existing local path is
   never replaced and there is no option to force it. Ownership, times (on copy out), extended
   attributes and ACLs are not preserved; hard links are sent as separate files.
 - Packages: only dpkg, apk and rpm databases are read as the installed side — not npm, pip or
