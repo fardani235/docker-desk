@@ -15,6 +15,19 @@ import (
 // (so no key can reach an action behind it), then the filter input, then
 // global keys, then the focused pane.
 func (m *Model) onKey(k tea.KeyMsg) tea.Cmd {
+	// Runes typed faster than the desk reads them arrive as one key message.
+	// They are keys in the order typed: the first may open a view (the list
+	// filter) and the rest are its text. A paste is one insertion, not a run
+	// of key presses, and must never be read as commands.
+	if k.Type == tea.KeyRunes && !k.Paste && len(k.Runes) > 1 {
+		var cmds []tea.Cmd
+		for _, r := range k.Runes {
+			if cmd := m.onKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}, Alt: k.Alt}); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+		}
+		return tea.Batch(cmds...)
+	}
 	key := k.String()
 
 	if key == "ctrl+c" {

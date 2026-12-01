@@ -861,14 +861,19 @@ func TestProcessesView(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			// Another running container, then a stopped one.
-			d.keys("2", ptyscreen.Esc, "/", "r", "e", "d", "i", "s", ptyscreen.Enter)
+			// Another running container, then a stopped one. Esc is waited
+			// for: sent with the next key, a lone Esc is read as alt+<key>.
+			d.keys("2", ptyscreen.Esc)
+			d.see("2 Containers (13)")
+			d.keys("/", "r", "e", "d", "i", "s", ptyscreen.Enter)
 			d.see("3 Details: redis-cache", "redis-server")
 			d.gone("nginx")
 			if err := d.term.WaitUntil(wait, "a snapshot for redis", func(string) bool { return tops() == 3 }); err != nil {
 				t.Fatal(err)
 			}
-			d.keys(ptyscreen.Esc, "/", "w", "o", "r", "k", "e", "r", ptyscreen.Enter)
+			d.keys(ptyscreen.Esc)
+			d.see("2 Containers (13)")
+			d.keys("/", "w", "o", "r", "k", "e", "r", ptyscreen.Enter)
 			d.see("3 Details: shop-worker-1", "is not running", "available only for running containers")
 			checkFrame(t, d.term.Screen(), tc.rows, tc.cols)
 			if n := tops(); n != 3 {
