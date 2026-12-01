@@ -245,6 +245,10 @@ func TestEveryActionKeyIsCovered(t *testing.T) {
 		// (read-only, a selection, the typed word, a blocked plan, the
 		// target leaving) and the e2e TestCopyImage*.
 		fmt.Sprintf("%d/C", KindImages): true,
+		// The edit of limits: a form, then a y confirmation. TestEdit* in
+		// editlimits_test.go (read-only and a selection send nothing, the
+		// pair rules, Enter and other keys are not consent, the arming).
+		fmt.Sprintf("%d/E", KindContainers): true,
 	}
 	for k := Kind(0); k < kindCount; k++ {
 		for _, a := range kindActions[k] {

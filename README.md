@@ -811,6 +811,71 @@ result [`docs/screens/78-untag-done.txt`](docs/screens/78-untag-done.txt); the l
 read-only at 80×24
 [`docs/screens/80-tag-80x24-read-only.txt`](docs/screens/80-tag-80x24-read-only.txt).
 
+### Edit limits — memory, CPU and restart policy, in place
+
+`E` on a Containers row, in the List or the Details pane, opens a form for **that container**,
+pre-filled with the values the daemon reports for it. What it sends is one `POST
+/containers/{id}/update`, what `docker update` sends: the container keeps its ID, its name, its
+state and its logs. A running or paused container gets the new values at once, without a
+restart; a stopped one stores them for its next start, and stays stopped.
+
+- **What the form edits.** Memory, memory plus swap, the memory reservation, the CPU count,
+  CPU shares, the cpuset, the process limit and the restart policy (with on-failure's retry
+  limit) — and nothing else. Sizes take `b`, `k`, `m` or `g` and fractions, as `docker run
+  --memory` does (`512m`, `1.5g`); the CPU count takes up to three decimals (`1.5`). A value is
+  shown as the daemon holds it, `512m` rather than a byte count, and an unset value is an empty
+  field — never `0`.
+- **An empty field leaves its value.** Only what you change is sent; a field left as it was,
+  or emptied, is not in the request. The form says so on every screen.
+- **The daemon's rules are checked before anything is sent.** Memory above swap is refused
+  unless swap is raised with it (memory plus swap must be at least memory, or `-1` for
+  unlimited); memory needs swap set when the container had no limit; the reservation may not
+  be above memory; memory and the reservation are at least 6 MiB; the CPU count is from 0.01
+  (below it the kernel would refuse the quota the daemon makes of it, and a stopped container
+  would not start) to the daemon's CPUs; a restart policy is refused on an auto-remove (`--rm`) container. Each refusal
+  is said on its field, with the focus there, and sends nothing — not even a read. When memory
+  goes above a swap of `-1`, the `-1` is sent with it: Docker compares it as a number and would
+  refuse the memory alone. The confirmation says so.
+- **The confirmation names every change.** It names the daemon, the container and its short
+  ID, each changed value as `old -> new`, and whether it applies now or at the next start. It
+  warns when memory is lowered or limited for the first time — a container using more than the
+  new limit can be killed —
+  and when the container belongs to a compose project. It is completed with `y` once it has
+  been on screen a moment; Enter and every other key do nothing.
+- **Nothing overwrites a change made elsewhere.** The values are absolute, so the container is
+  read again when the confirmation opens and once more just before the request; if a value the
+  form showed has changed since, nothing is sent and the job names the value. A change to a
+  setting the form does not show (a label, a port) does not stop the edit. A container removed
+  meanwhile sends nothing.
+- **The job says what the daemon did.** It repeats each changed value and when it applies,
+  from the container's state just before the request. A
+  refusal is the daemon's own message, and the daemon applies an update whole or not at all,
+  so every value stays as it was. The daemon's warnings are shown, and the container is read
+  once more afterwards: a value it stored otherwise than asked is named.
+- **One container, never forced.** A selection is refused, `--read-only` refuses the key
+  before any request (and the engine again), and `E` is not in the action menu.
+
+What it cannot do, and why:
+
+- **No limit can be removed, except the process limit.** To Docker's update, zero means
+  "leave", so memory, swap, the reservation, the CPU count, shares and the cpuset can be
+  changed but not cleared; `0` in those fields is refused with that reason. The process limit
+  is the exception: `0` or `-1` removes it.
+- **A container whose CPU is set by a quota and period has no CPU field.** Docker refuses a
+  CPU count beside a quota, and a quota cannot be removed through an update; the form shows the
+  quota and period and says why they are not editable here.
+- **Environment, command, ports, mounts and networks need a re-create.** They cannot change in
+  place; that is the Changes tab's `A` (and only onto a newer build).
+- **Compose may reset the values.** Compose re-creates its containers from the compose file,
+  which still holds the old values; the confirmation warns when the container carries compose
+  labels. The compose file is not read or changed.
+- Block-I/O weight, real-time CPU limits, `cpuset-mems`, swappiness and the Windows-only
+  limits are not offered.
+
+The form, captured: [`docs/screens/108-edit-limits-form.txt`](docs/screens/108-edit-limits-form.txt);
+the confirmation [`docs/screens/109-edit-limits-confirm.txt`](docs/screens/109-edit-limits-confirm.txt)
+and at 80×24 [`docs/screens/110-edit-limits-confirm-80x24.txt`](docs/screens/110-edit-limits-confirm-80x24.txt).
+
 ### Attention — is anything wrong, anywhere?
 
 `H`, from any pane, covers the desk with the one question an operator asks first, answered for
@@ -1546,7 +1611,7 @@ Press `?` inside the desk for the same list.
 
 | Kind | Keys |
 | --- | --- |
-| Containers | `n` new (create and start, pulling the image first if it is missing) · `s` start · `t` stop · `R` restart · `p` pause · `u` unpause · `K` kill · `d` remove · `e` shell |
+| Containers | `n` new (create and start, pulling the image first if it is missing) · `s` start · `t` stop · `R` restart · `p` pause · `u` unpause · `K` kill · `d` remove · `e` shell · `E` edit limits… (memory, CPU, process limit and restart policy, in place, no restart; one container; not in the action menu; see [Edit limits](#edit-limits--memory-cpu-and-restart-policy-in-place)) |
 | Images | `P` pull by name (on Upstream showing *moved*: the build the tag names now, by digest) · `p` push this tag to its registry… (typed with the tag; see [Push](#push--one-tag-back-to-its-registry)) · `d` remove · `X` prune · `t` tag… (a local reference for this image; no tag means `:latest`) · `u` untag… (typed with the tag; refused on the last tag; see [Tag and untag](#tag-and-untag--local-names-and-nothing-else)) · `w` save archive… (List pane; a read, allowed in read-only mode; see [Save](#save--an-images-archive-to-a-file)) · `C` copy to daemon… (to another connected daemon of the session; typed with the tag, or the short ID of an untagged image; see [Copy](#copy--one-image-from-one-daemon-to-another)) |
 | Volumes | `n` new · `d` remove · `X` prune |
 | Networks | `n` new · `d` remove · `X` prune · `c` connect a container · `D` disconnect a container |
@@ -1558,7 +1623,7 @@ they get a `✓` in the gutter and the title says how many, e.g. `2 Containers (
 The selection belongs to its kind and follows its objects across refreshes; an object that
 disappears leaves it. While a kind has a selection, `s` `t` `R` `p` `u` `K` `d` on Containers
 and `d` on Images, Volumes and Networks apply to every selected object instead of the
-highlighted one. `e` shell, `c` connect, `D` disconnect, `p` push, `t` tag, `u` untag and `C` copy to daemon (on Images) and `w` save archive work on one object
+highlighted one. `e` shell, `E` edit limits, `c` connect, `D` disconnect, `p` push, `t` tag, `u` untag and `C` copy to daemon (on Images) and `w` save archive work on one object
 only and refuse (nothing is sent); `X` prune chooses its own objects and refuses too; `P` pull and `n` new
 (on Containers, Volumes and Networks) are unaffected. The selection is cleared when the job starts, and kept if you decline. `Space`
 still pages in the Details pane; in the Events pane it holds the view.
@@ -1750,6 +1815,10 @@ being careful.
 - **Confirmation scales with what cannot be undone.**
   - start, stop, restart, pause, unpause, kill, connect, disconnect, stop project → press `y`.
     Enter does nothing.
+  - edit limits (`E` on Containers) → the form shows the daemon's values; Enter checks them
+    and opens a confirmation naming every changed value as old and new, and when it applies;
+    press `y`. The container is read again before the request, and nothing is sent if a value
+    the form showed has changed meanwhile.
   - anything that deletes — remove, prune, remove project → type the word shown (`remove` or
     `prune`) and press Enter.
   - pull, new volume, new network, shell → you type the name yourself; Enter submits.
@@ -1913,8 +1982,11 @@ search (`L`, `d`): no batch delete, no delete of every tag, no remote prune, no 
 collection, nothing through `hub.docker.com` or GitHub's package API — so nothing on Docker Hub
 or GHCR — and no delete from the Repository view itself. It creates containers from its seven-field form
 (no networks, users, limits or TTY; no build, no compose `up`), and re-creates one only on the
-newer build its own tag names, with the configuration it already has (Changes, `A`). It never
-edits a container's configuration, never pulls for a re-create, never rolls one back and never
+newer build its own tag names, with the configuration it already has (Changes, `A`). It edits a
+container in place only for what Docker updates in place — memory, swap, the reservation, the CPU
+count, shares, the cpuset, the process limit and the restart policy (Containers, `E`; see
+[Edit limits](#edit-limits--memory-cpu-and-restart-policy-in-place) for what it cannot do there) —
+and never its environment, command, ports, mounts or networks. It never pulls for a re-create, never rolls one back and never
 removes the old container: it is left stopped under `<name>-previous-<id>`. A container with a
 setting a re-create does not reproduce — privilege, capabilities, devices, security options, a
 custom runtime, kernel settings, tmpfs, DNS and host overrides, links, a non-default log driver,

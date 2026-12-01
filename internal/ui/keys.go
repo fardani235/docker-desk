@@ -308,6 +308,9 @@ func (m *Model) openMenu() {
 	set := m.markedRows(m.kind)
 	var items []action
 	for _, a := range kindActions[m.kind] {
+		if a.noMenu {
+			continue
+		}
 		if len(set) > 0 {
 			// With a selection, offer what applies to it.
 			if !a.setCapable && !a.ignoresSet {

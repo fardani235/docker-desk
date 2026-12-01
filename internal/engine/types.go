@@ -694,3 +694,32 @@ type RestartPolicy struct {
 	Name              string // no, always, unless-stopped, on-failure
 	MaximumRetryCount int
 }
+
+// UpdateSpec is an in-place change to a container's resource limits and
+// restart policy (POST /containers/{id}/update), in the daemon's own terms.
+// Every field means "leave the current value" when it is unset, which is
+// the daemon's own rule: a zero number, an empty string, a nil pointer, a
+// restart policy with no name. A limit the daemon cannot clear through an
+// update therefore cannot be cleared through this type either; the process
+// limit is the exception, a pointer whose 0 or -1 removes it.
+type UpdateSpec struct {
+	Memory            int64 // bytes
+	MemorySwap        int64 // bytes, memory plus swap; -1 unlimited
+	MemoryReservation int64 // bytes
+	NanoCPUs          int64
+	CPUShares         int64
+	CPUQuota          int64
+	CPUPeriod         int64
+	CpusetCpus        string
+	// PidsLimit nil leaves the limit; 0 or -1 removes it.
+	PidsLimit *int64
+	// Restart.Name "" leaves the policy.
+	Restart RestartPolicy
+}
+
+// IsEmpty reports whether the spec changes nothing at all.
+func (u UpdateSpec) IsEmpty() bool {
+	return u.Memory == 0 && u.MemorySwap == 0 && u.MemoryReservation == 0 && u.NanoCPUs == 0 &&
+		u.CPUShares == 0 && u.CPUQuota == 0 && u.CPUPeriod == 0 && u.CpusetCpus == "" &&
+		u.PidsLimit == nil && u.Restart.Name == ""
+}

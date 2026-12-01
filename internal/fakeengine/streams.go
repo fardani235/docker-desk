@@ -344,6 +344,8 @@ func statsAt(c *Container, at time.Time, interval time.Duration) container.Stats
 		limit = uint64(c.MemLimit)
 	case c.MemLimit < 0:
 		limit = 0
+	case c.Resources.Memory > 0:
+		limit = uint64(c.Resources.Memory)
 	}
 	return container.StatsResponse{
 		ID:          c.ID,

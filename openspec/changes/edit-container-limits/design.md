@@ -158,6 +158,12 @@ menu in this change: the menu is per kind and the edit needs one highlighted con
   container while implementing. The answer only affects the pre-filled text: if the daemon
   reports zero, the swap field is empty and the pair rule already asks for a value when memory is
   raised.
+  **Verified (Docker 29.10.0, a scratch container created with `--memory 64m`, never started,
+  removed):** inspect reports `MemorySwap` 134217728 — twice the memory — not zero. The form
+  pre-fills swap with that value (`128m`), the fake stores the same default at create, and
+  `TestSwapPrefillForMemoryAlone` pins it. The same check found that the daemon refuses memory
+  above a stored swap of `-1` unless swap is in the request (it compares the numbers), so the
+  plan sends the `-1` with the memory; see docs/DECISIONS.md, round thirty-four.
 - **Lowering memory can kill the container.** → A warning, not a refusal: the operator asked for
   it, the daemon's check cannot know current use, and the desk does not invent a limit.
 - **Compose will reset the values on its next re-create.** → A warning when compose labels are

@@ -100,6 +100,16 @@ type Engine interface {
 	// and sets nothing the options do not name: no privilege, no
 	// auto-remove, the daemon's default network.
 	CreateContainer(ctx context.Context, opts ContainerCreateOptions) (string, error)
+	// UpdateContainer changes a container's resource limits and restart
+	// policy in place (POST /containers/{id}/update): one request carrying
+	// only what spec names, every unset field sent as the daemon's "leave".
+	// The container keeps its ID, name, state and logs; a running or paused
+	// one gets the values at once, a stopped one at its next start. The
+	// daemon's refusal is passed through as its own text, and a container
+	// that no longer exists is KindNotFound. The warnings are the daemon's
+	// (a limit the kernel does not support is accepted and discarded, and
+	// said so only there). An empty spec is refused before anything is sent.
+	UpdateContainer(ctx context.Context, id string, spec UpdateSpec) ([]string, error)
 
 	// PullImage pulls exactly one reference (":latest" when no tag or digest
 	// is given, never all tags) and reports aggregated progress.

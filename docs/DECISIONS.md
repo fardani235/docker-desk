@@ -7031,3 +7031,263 @@ No vendor API and no vendor token. No batch delete, no delete of every tag, no r
 no garbage collection. No configuration file: the operator's list is the session's (it
 survives a change of focused daemon, and nothing else). No delete key in the repository
 browser (RD18). No pointer action deletes: a click moves the highlight and asks nothing.
+
+## Round thirty-four — editing a container's limits in place
+
+The brief was the OpenSpec change `edit-container-limits`: `E` on Containers changes a
+container's memory, swap, reservation, CPU count, shares, cpuset, process limit and restart
+policy through one `POST /containers/{id}/update`, so that a limit can be raised without a
+restart, a new ID or an empty log. It was applied without the owner in the loop ("where you
+would ask, decide and record"), with the instruction to test and validate it as QA and
+security would, and that vulnerable code is not acceptable. EL1–EL10 restate the design's
+D1–D10 against the code, with what the code or a real daemon contradicted; EL11–EL18 are what
+was decided where the plan left room; EL19 is the review; EL20 what was run; EL21 what it does
+not do.
+
+The real-daemon facts below were read on this machine's Docker 29.10.0 with **scratch
+containers only** — created from the local `hello-world` image, never started, removed again —
+and `curl` to the same daemon for the status codes. No existing container, image, volume or
+network was touched, and no update was sent to anything but those scratch containers.
+
+### EL1 — The edit reads the inspect document, not the re-create model (D1)
+
+Contradicted in a detail: `ContainerDetail` does not carry `HostConfig`, it carries the
+daemon's whole document as `Raw`. `plan.ReadLimits` decodes the narrow `HostConfig` part of it
+with the re-create's own `rawHost` and `decodeDoc` (whose error never quotes the document) and
+refuses nothing: a privileged container with a fixed address is as editable as any other.
+
+### EL2 — One step, absolute values, one request (D2)
+
+`plan.UpdateContainer` builds one `OpUpdateContainer` step, `TierConfirm`, whose payload is the
+values the form showed (`Shown`) and the exact request (`engine.UpdateSpec`). Nothing is sent
+at build time (tested: no mutating request). `Execute` dispatches the step to `executeUpdate`.
+
+### EL3 — Empty means leave; `0` is refused where it would mean leave (D3)
+
+An empty field is not in the request. **Decided:** typing `0` into memory, swap, the
+reservation, the CPU count or shares is refused with the reason ("0 would leave the value as
+it is: an update cannot remove …"), because sending it would silently do nothing. The process
+limit takes `0` or `-1` and sends `-1`; removing a limit that is not there is not a change.
+**Verified:** the daemon stores a removed process limit as `0` (and accepts `-5` the same way;
+the form refuses anything below `-1`).
+
+### EL4 — Memory and swap are a pair; `-1` is sent again (D4)
+
+**Found on the real daemon, contradicting a reading of the spec:** memory above the *stored*
+swap is refused (409, "Memory limit should be smaller than already set memoryswap limit,
+update the memoryswap at the same time") unless swap is in the request — **also when the
+stored swap is `-1`**: the daemon compares the numbers, and every memory value is above `-1`.
+The spec's scenario "the swap field holds `-1` and the operator raises memory to 8 GiB → the
+edit is accepted" is therefore only true if the `-1` travels with the memory. **Decided:** when
+memory goes above the stored swap and the swap field still holds that value, the request carries
+it (`UpdateSpec.SwapCarried`); it is not listed as a change, and the confirmation says why it is
+sent. Memory on a container with no swap at all (an unlimited one) asks for swap in the form.
+Swap without any memory limit is refused (the daemon's "set the Memory limit when using
+Memoryswap").
+
+### EL5 — The CPU mode is the container's (D5)
+
+Followed as written: a container with a quota or period has no CPU count field, and the form
+shows the quota and period and why. **Decided:** the quota and period parsers task 2.1 asks
+for exist and `ParseUpdate` applies the mode rule to them (a quota on a count or unlimited
+container is refused; on a quota container it is accepted), but the form does not offer them in
+this cut — D5's consequence and the README's limitation stand. A later change only has to add
+the two fields. **Verified:** both conflicts are the daemon's (409 "Nano CPUs cannot be updated
+as CPU Period has already been set", and the reverse).
+
+### EL6 — Units are the daemon's (D6)
+
+`b`, `k`, `m`, `g` (binary, an `ib`/`b` after them allowed), fractions truncated to bytes as the
+CLI truncates them, at most 19 digits and 9 decimals, bounded at 2^60 so no product overflows.
+The CPU count: digits (`.5` as the CLI takes it), at most three decimals, at most six integer
+digits, and at least 0.01 (EL19). The pre-fill uses the
+largest exact unit, so `1536m` rather than a rounded `1.5g`, and the text parses back to the
+same number. **Found by a test:** a value another client set at full precision (1.23456789 CPUs)
+would be read back and refused (three decimals) though the operator never touched it.
+**Decided:** a field whose text is its pre-filled text is not parsed at all; the restart field
+likewise (EL15).
+
+### EL7 — The re-read guard, twice (D7)
+
+The container is read again when Enter builds the confirmation — a changed value is a blocker
+naming it, and the dialog cannot be confirmed — and once more in the job, immediately before the
+request: a changed value fails the job with "changed since the form was read: memory was
+512 MiB, is now 768 MiB; nothing was sent". The comparison covers exactly the values the form
+shows (a label changed meanwhile does not block, tested). A container removed meanwhile: the
+form says so and is not submitted, or the job says "the container is gone … nothing was sent".
+
+### EL8 — The confirmation (D8)
+
+The desk's own plan dialog: target and short ID, the daemon line, each change as `old -> new`,
+the timing — "Applied now" for running and paused, "Stored … at its next start; it stays
+exited" otherwise, and for `restarting` "applies when it next starts" (the daemon applies
+resources to a running task only when it is not restarting) — the lowered-memory warning (also when
+memory is limited for the first time, EL19) and the compose warning, `y`, the arming delay.
+The job's own "runs with the new values now" or "stored … at its next start" is decided from
+the state it reads just before the request, not from the dialog's (EL19). Captured at 100 and 80 columns
+(`docs/screens/109-…`, `110-…`); the form at 100 (`108-…`).
+
+### EL9 — The engine method and the fake (D9)
+
+- **Contradicted: the signature.** `UpdateContainer(ctx, id, spec) ([]string, error)`, not
+  `error`: the daemon answers with warnings (a kernel without swap accounting accepts the swap
+  and discards it, and says so only there). Dropping them would let the job claim more than the
+  daemon did. The job shows them, escaped.
+- **"The request body omits every unset field" cannot be literal.** The client library's
+  `container.Resources` has no `omitempty`; every field is written, an unset one as `0`, `""` or
+  `null`, which is the daemon's "leave" — and exactly what `docker update` sends (the
+  cross-check compares the two). The engine test asserts that every field the spec does not name
+  is zero on the wire, and that no field outside the update's set is ever non-zero.
+- `checkUpdate` refuses before any request an empty ID, an empty spec, negative limits, swap or
+  a process limit below `-1`, a retry limit without `on-failure`, an unknown policy, and a
+  cpuset with anything but digits, `,` and `-`.
+- **The fake follows the daemon's two stages, verified by status:** validation of the request's
+  own values is 400 (the 6 MiB floor, swap ≥ memory and reservation ≤ memory *within the
+  request*, a count with a quota or period in one request, the CPU range, the period range, the
+  quota floor, the cpuset, the policy); the merge against stored values is 409 "Cannot update
+  container <id>: …". A refused update changes nothing (tested for every rule). The fake now
+  also stores the daemon's swap default at create (memory × 2), `AutoRemove` (refused with a
+  restart policy at create, as the daemon does), and reports `Resources.Memory` as the stats
+  limit.
+
+### EL10 — `E` on Containers only (D10)
+
+`E` is a `kindActions` entry, so `invokeOn`'s read-only and selection refusals, the Details
+pane, the help and the footer come with it; `noMenu` keeps it out of the action menu, and
+`oneOnly` gives the selection refusal the spec's words ("An edit acts on one container, and 2
+are selected"). **Found:** the Containers footer is already cut before `e shell` at 140 columns;
+`E`, last, is cut the same way (the rule written for Images: on a short line the newest hint
+goes first). The help and the README always list it; a test checks the footer at 220 columns.
+
+### EL11 — Opening the form reads the container (a GET)
+
+The spec: "the form opens for that container and nothing is sent to the daemon". **Decided:**
+read as "nothing that changes anything": `E` sends one inspect, so that the form shows the
+daemon's values rather than a Details pane's possibly older ones (which would only make the
+guard refuse). It is the desk's usual preparing state: a key pressed before the answer drops
+it, and the form never appears (tested). Read-only mode and a selection send nothing at all.
+
+### EL12 — Stricter than the daemon, on purpose
+
+- A reservation above the memory limit is **accepted** by the daemon's update when the two are
+  not in one request (verified), and refused at create. The form refuses it on the effective
+  values — the field at fault focused — because a soft limit above the hard one means nothing.
+- Shares are bounded at 262144 (the kernel's largest weight); the daemon passes larger values to
+  the cgroup and fails there.
+- Memory and the reservation at least 6 MiB; the CPU count at most the daemon's CPUs, when its
+  `/info` said how many.
+- The process limit below `-1` (the daemon stores `-5` as "no limit").
+
+### EL13 — The job reads the container once more afterwards
+
+After the update the job inspects the container and names every requested value the daemon now
+reports otherwise ("the daemon reports memory plus swap as 1 GiB, not the 4 GiB asked for").
+One GET; the job's claim is then the daemon's. If that read fails, the job says the stored
+values were not checked rather than nothing.
+
+### EL14 — Every daemon string is escaped once
+
+The container's name, the compose project, the cpuset, the restart policy, the daemon's refusal
+and its warnings are escaped where the plan composes them (`text`, `shownMessage`,
+`RestartText`). A test seeds a name, a label and a policy with control sequences and checks the
+plan, the screen and the job.
+
+### EL15 — A restart policy the form cannot show is left alone
+
+**Found in review of my own code:** a daemon reporting a policy outside the four would have been
+shown as `[no]` and, on any other edit, sent as `no`. **Decided:** the field remembers how it
+opened; untouched, the daemon's policy is kept (and named in a note, escaped); only choosing a
+policy changes it.
+
+### EL16 — The cross-check compares the two requests, not only the results
+
+`fake-dockerd -update-log FILE` writes every update request's non-zero fields as one sorted line
+(`fakeengine.UpdateSummary`). `scripts/cli-crosscheck.sh` updates one scratch container with
+`docker update` and the twin with the desk's own path — `TestCrossCheckUpdate`, opt-in, under
+the test guard and refusing a daemon that is not the fake — then compares the two lines field
+by field and the two inspected results: memory, swap, shares, cpuset, process limit, restart
+policy, and "no other field set". It also checks the CLI against the fake's refusals (memory
+above swap, a count beside a quota, a policy with `--rm`) and `-1` for the process limit.
+
+### EL17 — The form's layout
+
+Labels of 12 cells, the hint line "An empty field leaves its value as it is …" on every screen,
+the focused field's syntax below it, the error with the focus on its field, and the notes for
+what is not editable (quota CPU, auto-remove, an unknown policy, "environment, command, ports
+and mounts … a re-create"). Placeholders read `unset: no limit`, so a capture without colour
+cannot be read as a typed value. The fields scroll with the focus on a short terminal.
+
+### EL18 — Paused containers
+
+The plan tests cover a running, a paused and a stopped container against the fake, and the
+cross-check a created one; the paused case on a real daemon relies on moby's `UpdateResources`
+on the paused task, as the design says. Not verified on the real daemon: the scratch containers
+were never started, so nothing ran under a changed limit there.
+
+### EL19 — An independent review, before calling it done
+
+A reviewer given the diff and the spec, not this account of it, read every path. It found no
+path to a mutation without `y`, in read-only mode, on a selection or on another container than
+the one `E` was pressed on; no escaping gap or double escape; no overflow; nothing in the fake or
+the script that can reach a real daemon. Its findings, and what was done:
+
+- **A CPU count from 0.001 to 0.009 was accepted (bug).** The daemon makes the count a quota
+  over a 100 ms period, so 0.001 is 100 µs — under the kernel's 1 ms floor; the daemon's own
+  check is only the upper bound (it accepted 0.001 on the scratch container). A running
+  container's update would fail at the runtime; a stopped one would store it and then fail to
+  start. **Fixed:** at least 0.01, with that reason; tested.
+- **No kill warning when memory is limited for the first time.** From no limit to 512 MiB is
+  the steepest cut there is. **Fixed:** "has no memory limit now: if it uses more than …";
+  tested.
+- **The job's timing sentence came from the plan's state.** A container stopped between `y`
+  and the job was said to "run with the new values now". **Fixed:** the plan has no success
+  note; the job decides from the state it reads before the request; tested by stopping the
+  container under the confirmation. A failed read-back is now said.
+- **The quota rule refused a quota on a container with no CPU limit**, which the daemon
+  accepts. Unreachable from the form (EL5), and **fixed** so that the later cut inherits the
+  daemon's rule: a quota or period is refused beside a count only.
+- **Kept, on purpose:** `t` and `p` units (no container limit needs them, and the CLI's are
+  decimal-ambiguous); choosing `on-failure` with an empty retry limit on a container that had
+  three sends "no limit" — the confirmation shows `on-failure, at most 3 retries -> on-failure`.
+- **Test gaps closed:** a paused container stays paused after the job; ports, mounts, ID and
+  name are unchanged by an update.
+
+### EL20 — What was run
+
+- `go vet ./...`, and `go test -p 1 ./...` with `TMPDIR=/tmp` (this session's own temporary
+  directory gives unix-socket paths over the 108-byte limit, and one engine test expects
+  `/tmp`): see docs/TESTING.md's usual note on `-p 1`.
+- `scripts/cli-crosscheck.sh`: the update section's 16 checks pass with the rest of the script.
+- `go test ./internal/e2e -run TestEditContainerLimits -update-screens`: the walk, and the three
+  captures `108`–`110`; no other screen was rewritten.
+- On the real daemon: the scratch containers of EL1's note, created, updated with the CLI and
+  `curl`, inspected and removed — nothing else.
+- **Found and not this round's:** at `HEAD`, before any of this change, a parallel `go test
+  ./...` under a longer temporary directory fails `TestTagFormFitsTheMinimumTerminal`,
+  `TestFilesCopyOutRefusesLocalPaths`, `TestCopySetFormScreens`,
+  `TestCopySetFormScrollsALongMapping`, `TestAddedDaemonDownThenUp`,
+  `TestAttentionCompactReadOnly` and `TestComposeDeclared`: layouts that depend on the socket
+  path's length, and timing under load. They were not touched here.
+
+### EL21 — What it does not do
+
+No limit can be cleared except the process limit; a quota container's CPU cannot be changed;
+no block-I/O, real-time CPU, `cpuset-mems`, swappiness, OOM or ulimit settings; no environment,
+command, port, mount or network change (a re-create); no edit of a selection or from the action
+menu; nothing written to a compose file, which may put the old values back on its next
+re-create. Every design decision D1–D10 has its entry above (EL1–EL10).
+
+### EL22 — Two corrections after a second read of the diff
+
+Found while checking the finished task list against the code, after EL19:
+
+- **The stale-value guard on the reservation printed the same text twice.** The guard already
+  fired on any byte difference (`Shown != now`), so nothing was missed; but a change of a few
+  bytes inside one rounding bucket read "memory reservation was 1.5 GiB, is now 1.5 GiB". It now
+  matches the memory and swap lines: the display text first, and the exact byte counts when the
+  two texts are equal (`plan.differences`).
+- **The dialog's "applied now" was built from the snapshot's state**, which is read before the
+  inspect the plan is built on. A container that stopped in between got the wrong sentence in
+  the dialog (the job's was already right, from its own read). `UpdateContainer` now takes the
+  state from the inspect document it is given.
+

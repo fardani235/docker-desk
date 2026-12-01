@@ -44,6 +44,7 @@ const (
 	formCopyIn    // the Files view's i
 	formSaveImage // Images' w (saveimage.go)
 	formTag       // Images' t (tag.go)
+	formEdit      // Containers' E (editlimits.go)
 )
 
 type pickItem struct {
@@ -101,6 +102,7 @@ type dialog struct {
 	cp       *copyForm  // the copy forms: the container and its path
 	si       *saveImage // the save form: the image it is bound to
 	tg       *tagForm   // the tag form: the image it is bound to
+	ed       *editForm  // the edit form: the container and the values shown
 
 	// dlgPicker
 	pickTitle string
@@ -713,6 +715,9 @@ func (m *Model) formBody(d *dialog, w, maxBody int) (string, []string) {
 	}
 	if d.form == formTag {
 		return m.tagBody(d, w)
+	}
+	if d.form == formEdit {
+		return m.editBody(d, w, maxBody)
 	}
 	daemon := strings.Join(m.daemonLines(w, true), "\n")
 	var title, prompt, verb string

@@ -659,6 +659,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.dirty = true
 		m.onPick(msg)
 		return m, nil
+	case editFormMsg:
+		m.dirty = true
+		m.onEditForm(msg)
+		return m, nil
 
 	case saveInspectMsg:
 		m.dirty = true

@@ -141,11 +141,12 @@ func (m *Model) onFormKey(k tea.KeyMsg) tea.Cmd {
 		m.closeDialog()
 		return nil
 	case "enter":
-		if (d.form == formCreate || d.form == formShell) && !m.armed() {
+		if (d.form == formCreate || d.form == formShell || d.form == formEdit) && !m.armed() {
 			// The form has not been on screen long enough to be read: an
 			// Enter typed ahead of it was meant for something else. The
 			// create form is a whole configuration to confirm, the shell's
-			// command is pre-filled; in pull, volume and network the
+			// command and the edit form's values are pre-filled; in pull,
+			// volume and network the
 			// operator types the whole value into the form itself (C5).
 			return nil
 		}
@@ -292,6 +293,17 @@ func (d *dialog) placeFieldError(err error) {
 		return
 	}
 	var fe *plan.FieldError
+	if d.form == formEdit {
+		msg := strings.TrimSuffix(capitalise(err.Error()), ".") + "."
+		if !strings.Contains(strings.ToLower(msg), "nothing was sent") {
+			msg += " Nothing was sent."
+		}
+		d.formErr = msg
+		if errors.As(err, &fe) {
+			d.placeEditError(fe)
+		}
+		return
+	}
 	if !errors.As(err, &fe) {
 		return
 	}

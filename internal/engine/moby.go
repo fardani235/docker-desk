@@ -848,6 +848,65 @@ func (m *mobyEngine) CreateContainer(ctx context.Context, o ContainerCreateOptio
 	return res.ID, nil
 }
 
+// UpdateContainer sends one update request with the spec's fields. The
+// client library's type has no omitempty: an unset field is sent as its
+// zero value (0, "", null), which is the daemon's own "leave", exactly as
+// `docker update` sends it. Nothing outside UpdateSpec is set: block I/O,
+// real-time CPU, cpuset-mems, swappiness, OOM, ulimits and devices stay
+// zero, so the daemon leaves them.
+func (m *mobyEngine) UpdateContainer(ctx context.Context, id string, u UpdateSpec) ([]string, error) {
+	if err := checkUpdate(id, u); err != nil {
+		return nil, &Error{Kind: KindOther, Op: "update container", Msg: err.Error(), Err: err}
+	}
+	res, err := m.cli.ContainerUpdate(ctx, id, client.ContainerUpdateOptions{
+		Resources: &container.Resources{
+			Memory: u.Memory, MemorySwap: u.MemorySwap, MemoryReservation: u.MemoryReservation,
+			NanoCPUs: u.NanoCPUs, CPUShares: u.CPUShares, CPUQuota: u.CPUQuota, CPUPeriod: u.CPUPeriod,
+			CpusetCpus: u.CpusetCpus, PidsLimit: u.PidsLimit,
+		},
+		RestartPolicy: &container.RestartPolicy{
+			Name:              container.RestartPolicyMode(u.Restart.Name),
+			MaximumRetryCount: u.Restart.MaximumRetryCount,
+		},
+	})
+	if err != nil {
+		return nil, m.wrap("update container", err)
+	}
+	return res.Warnings, nil
+}
+
+// checkUpdate refuses, before a request, a spec that is not one: an empty
+// identifier, nothing to change, or a value no daemon accepts. The
+// planning layer has refused all of these already; this is the engine's
+// own floor, so that no caller can send them.
+func checkUpdate(id string, u UpdateSpec) error {
+	switch {
+	case strings.TrimSpace(id) == "":
+		return errors.New("no container named for the update")
+	case u.IsEmpty():
+		return errors.New("the update names nothing to change; nothing was sent")
+	case u.Memory < 0 || u.MemoryReservation < 0 || u.NanoCPUs < 0 || u.CPUShares < 0 || u.CPUQuota < 0 || u.CPUPeriod < 0:
+		return errors.New("a limit cannot be negative")
+	case u.MemorySwap < -1:
+		return errors.New("swap is a byte count or -1 for unlimited")
+	case u.PidsLimit != nil && *u.PidsLimit < -1:
+		return errors.New("the process limit is a count, or 0 or -1 for none")
+	case u.Restart.MaximumRetryCount < 0 || (u.Restart.MaximumRetryCount > 0 && u.Restart.Name != "on-failure"):
+		return errors.New("a retry limit goes with on-failure only")
+	}
+	for _, r := range u.CpusetCpus {
+		if (r < '0' || r > '9') && r != ',' && r != '-' {
+			return errors.New("a cpuset is CPU numbers and ranges, such as 0-3 or 0,2")
+		}
+	}
+	switch u.Restart.Name {
+	case "", "no", "always", "unless-stopped", "on-failure":
+	default:
+		return errors.New("not a restart policy")
+	}
+	return nil
+}
+
 // createConfig maps the options onto the request. Every field a re-create
 // adds is copied only when set, so the create form's options produce the
 // same request as before; nets is nil unless networks are named.

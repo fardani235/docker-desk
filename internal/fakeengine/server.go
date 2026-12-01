@@ -19,6 +19,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -68,12 +69,18 @@ type Server struct {
 	statsOpen  atomic.Int64          // statistics streams currently open
 	containers map[string]*Container // by ID
 	createReqs []CreateRequest
-	images     map[string]*Image   // by ID
-	volumes    map[string]*Volume  // by name
-	networks   map[string]*Network // by ID
-	execs      map[string]*execProc
-	seq        int
-	ipSeq      map[string]int // per network
+	updateReqs []UpdateRequest
+
+	// UpdateLog, when set, receives one line per container update request
+	// (UpdateSummary): how scripts/cli-crosscheck.sh compares the desk's
+	// request with the docker CLI's.
+	UpdateLog io.Writer
+	images    map[string]*Image   // by ID
+	volumes   map[string]*Volume  // by name
+	networks  map[string]*Network // by ID
+	execs     map[string]*execProc
+	seq       int
+	ipSeq     map[string]int // per network
 
 	// Name is the daemon's host name in /info.
 	Name string
@@ -453,6 +460,8 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, path string) {
 		s.handleArchiveStat(w, r, seg[1])
 	case len(seg) == 3 && seg[0] == "containers" && seg[2] == "archive" && m == http.MethodPut:
 		s.handleArchivePut(w, r, seg[1])
+	case len(seg) == 3 && seg[0] == "containers" && seg[2] == "update" && post:
+		s.handleContainerUpdate(w, r, seg[1])
 	case len(seg) == 3 && seg[0] == "containers" && seg[2] == "rename" && post:
 		s.handleContainerRename(w, r, seg[1])
 	case len(seg) == 3 && seg[0] == "containers" && seg[2] == "exec" && post:

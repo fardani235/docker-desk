@@ -38,6 +38,12 @@ type action struct {
 	// Details pane gives it another meaning (w wraps the text tabs); the
 	// action menu reaches it from either pane.
 	listOnly bool
+	// noMenu: the key only, never the action menu (E: the edit needs the
+	// one highlighted container, as A does on Changes).
+	noMenu bool
+	// oneOnly, when set, is the status line's refusal while a selection
+	// stands, with the count as its one verb.
+	oneOnly string
 }
 
 func containerAction(op plan.Op) func(*Model, row) tea.Cmd {
@@ -71,6 +77,8 @@ var kindActions = [kindCount][]action{
 		action{key: "n", label: "new…", desc: "create a container from an image, and start it (pulls the image first if it is missing)", mutating: true, ignoresSet: true,
 			run: func(m *Model, _ row) tea.Cmd { return m.openForm(formCreate) }},
 		action{key: "e", label: "shell", desc: "open an interactive shell inside it (one container only)", needsRow: true, mutating: true, run: (*Model).openShellForm},
+		// The edit of limits in place (editlimits.go).
+		editAction,
 	),
 	KindImages: {
 		{key: "P", label: "pull…", desc: "pull an image by name; on Upstream showing moved, the build the tag names now, by its digest", mutating: true, ignoresSet: true,
@@ -193,6 +201,8 @@ func (m *Model) invokeOn(a action, r row, ok bool, set []row) tea.Cmd {
 		switch {
 		case a.setCapable:
 			return m.prepareSet(a.setOp, set)
+		case a.oneOnly != "":
+			m.setStatus(toneWarn, fmt.Sprintf(a.oneOnly, len(set)))
 		case a.needsRow:
 			m.setStatus(toneWarn, fmt.Sprintf("%s works on one object at a time and %d are selected: Esc clears the selection. Nothing was sent.", label, len(set)))
 		default:
@@ -319,6 +329,8 @@ func (m *Model) submitForm() tea.Cmd {
 		return m.submitSaveImage()
 	case formTag:
 		return m.submitTag()
+	case formEdit:
+		return m.submitEdit()
 	}
 	text := d.formText()
 	switch d.form {

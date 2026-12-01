@@ -1,0 +1,40 @@
+ Docker Desk  unix:///tmp/ddfake547538871/d.sock  ctx default  Engine 29.0.0-fake  ● connected
+ Daemons [◆1 /tmp/ddfake…871/d.sock ●]                                          M picker  < > focus
+┌─ 1 Kinds ──────┐┏━ ◆ 2 Containers (1 of 14) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ filter: meter ━┓
+│▸ Containers  14│┃  NAME           IMAGE        STATE                CPU       MEM  STATUS        ┃
+│  Images      17│┃▸ meter          acme/meter…  ● running    22.7% ▂▂▂▂▂    382MiB  Up 10 minutes ┃
+│  Volumes      7│┃                                                                                ┃
+│  Networks     7│┃                                                                                ┃
+│  Compose      2│┃                                                                                ┃
+│                │┃                                                                                ┃
+│  ● 8 running   │┃                                                                                ┃
+│  ‖ 1 paused    │┃                                                                                ┃
+│  ○ 5 stopped   │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│                │┌─ 3 Details: meter ─────────────── [Info] Changes Logs Stats Processes Inspect ─┐
+│      ┏━ ◆ Edit container limits ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓      │
+│      ┃                                                                                    ┃      │
+│      ┃ container  meter  (63dae98ad808)                                                   ┃      │
+│      ┃ daemon     unix:///tmp/ddfake547538871/d.sock  (context default)                   ┃      │
+│      ┃                                                                                    ┃      │
+│      ┃ • Memory: 256 MiB -> 384 MiB                                                       ┃      │
+│      ┃ • Applied now: the running container gets the new values without a restart, and    ┃      │
+│      ┃   stays running.                                                                   ┃      │
+│      ┃ • meter keeps its ID, its name, its state and its logs; nothing else about it      ┃      │
+│      ┃   changes.                                                                         ┃      │
+│      ┃                                                                                    ┃      │
+│      ┃ y proceed  n / Esc cancel   (Enter does nothing here)                              ┃      │
+│      ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛      │
+│                ││Networks                                                                        │
+└────────────────┘└────────────────────────────────────────────────────────────────────────────────┘
+┌─ 4 Events ──────────────────────────────────── ● live ─┐┌─ 5 Jobs ───────────────────────────────┐
+│Waiting for engine events…                              ││No jobs yet.                            │
+│Everything the daemon does                              ││Everything that changes the daemon      │
+│shows up here as it happens.                            ││runs here, in the background.           │
+│                                                        ││                                        │
+│                                                        ││                                        │
+│                                                        ││                                        │
+│                                                        ││                                        │
+│                                                        ││                                        │
+└────────────────────────────────────────────────────────┘└────────────────────────────────────────┘
+
+ ↑↓ move  Space select  / filter  ⏎ actions  s start  t stop  R restart  … Tab pane  ? keys  q quit

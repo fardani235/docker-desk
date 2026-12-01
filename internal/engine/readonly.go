@@ -46,6 +46,12 @@ func (r *readOnlyEngine) CreateContainer(context.Context, ContainerCreateOptions
 	return "", ErrReadOnly
 }
 
+// UpdateContainer changes a container's limits: refused before anything is
+// sent.
+func (r *readOnlyEngine) UpdateContainer(context.Context, string, UpdateSpec) ([]string, error) {
+	return nil, ErrReadOnly
+}
+
 func (r *readOnlyEngine) PullImage(context.Context, string, func(PullProgress)) error {
 	return ErrReadOnly
 }

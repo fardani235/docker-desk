@@ -974,6 +974,18 @@ func (m *Model) helpLines(w int) []string {
 			}
 			row(key, a.desc)
 		}
+		if k == KindContainers {
+			out = append(out,
+				"  E edits one container's limits in place: memory, memory plus swap, the",
+				"  reservation, the CPU count, shares, the cpuset, the process limit and the",
+				"  restart policy, pre-filled with the daemon's values. An empty field leaves",
+				"  its value: no limit can be removed except the process limit (0 or -1). A",
+				"  container whose CPU is set by a quota has no CPU field. Environment, ports",
+				"  and mounts need a re-create; compose may reset the values. Enter checks the",
+				"  daemon's rules, then y confirms one update; nothing is sent if a value the",
+				"  form showed has changed. Not in the action menu; refused on a selection.",
+			)
+		}
 		if k == KindImages {
 			out = append(out,
 				"  w saves one image (never a selection) to a local tar, also in read-only mode:",

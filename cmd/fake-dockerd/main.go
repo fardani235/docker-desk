@@ -51,10 +51,20 @@ func main() {
 	buildScopes := flag.Bool("build-cache-scopes", false, "also seed an in-use, an internal and a frontend build-cache record")
 	refusePush := flag.String("refuse-push", "", "comma-separated repositories whose pushes the fake registry refuses (denied)")
 	composeDir := flag.String("compose-dir", "", "write the demo's compose files into this directory and point the seeded labels at them")
+	updateLog := flag.String("update-log", "", "append one line per container update request to this file: the container's name and every field the request sets")
 	flag.Parse()
 
 	srv := fakeengine.New()
 	srv.ComposeDir = *composeDir
+	if *updateLog != "" {
+		f, err := os.OpenFile(*updateLog, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "fake-dockerd: update log: %v\n", err)
+			os.Exit(1)
+		}
+		defer f.Close()
+		srv.UpdateLog = f
+	}
 	if !*empty {
 		srv.SeedDemo()
 		// Images › Upstream: a moved, a current and a gone tag on a

@@ -258,6 +258,8 @@ func describe(st Step) string {
 		return "copy into " + st.Name
 	case OpRename:
 		return fmt.Sprintf("rename container %s to %s", st.Name, escape.Name(st.Rename))
+	case OpUpdateContainer:
+		return "edit the limits of container " + st.Name
 	case OpTagImage:
 		return fmt.Sprintf("tag image %s as %s", shortID(st.ID), st.Name)
 	case OpCopyImage:
@@ -333,6 +335,9 @@ func executeStep(ctx context.Context, eng engine.Engine, st Step, run *jobs.Run)
 	}
 	if st.Op == OpCopyIn {
 		return "", copyIn(ctx, eng, st, run)
+	}
+	if st.Op == OpUpdateContainer {
+		return "", executeUpdate(ctx, eng, st, run)
 	}
 	return "", executeRequest(ctx, eng, st, run)
 }

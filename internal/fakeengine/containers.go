@@ -35,6 +35,8 @@ type Container struct {
 	RestartPolicy string
 	// RestartRetries is the on-failure retry limit (0: none).
 	RestartRetries int
+	// AutoRemove is --rm: the daemon refuses a restart policy for it.
+	AutoRemove bool
 	// Env is the environment it was created with (POST /containers/create);
 	// seeded containers have only PATH.
 	Env    []string
@@ -174,8 +176,18 @@ type ContainerSpec struct {
 	// the name).
 	WritableSize int64
 	// MemLimit is the memory limit the statistics report, in bytes: 0
-	// reports the host's memory, a negative value no limit at all.
+	// reports the host's memory (or Resources.Memory when that is set), a
+	// negative value no limit at all.
 	MemLimit int64
+	// Resources are the limits inspect reports and an update merges into.
+	// A memory limit without swap gets twice the memory as its swap total,
+	// as the daemon stores it.
+	Resources container.Resources
+	// RestartPolicy ("" means "no"), its retry limit, and AutoRemove (--rm)
+	// are what inspect reports.
+	RestartPolicy  string
+	RestartRetries int
+	AutoRemove     bool
 }
 
 // AddContainer seeds a container and returns its ID. It emits no events:
@@ -195,34 +207,40 @@ func (s *Server) AddContainer(spec ContainerSpec) string {
 	}
 	now := time.Now()
 	c := &Container{
-		ID:            s.newIDLocked("container", spec.Name),
-		Name:          spec.Name,
-		Image:         spec.Image,
-		ImageID:       img.ID,
-		Cmd:           spec.Cmd,
-		Created:       now.Add(-age),
-		State:         state,
-		ExitCode:      spec.ExitCode,
-		Labels:        cloneMap(spec.Labels),
-		Tty:           spec.Tty,
-		Networks:      map[string]*Endpoint{},
-		Ports:         spec.Ports,
-		RestartPolicy: "no",
-		Health:        spec.Health,
-		RestartCount:  spec.RestartCount,
-		OOMKilled:     spec.OOMKilled,
-		StateError:    spec.StateError,
-		MemLimit:      spec.MemLimit,
-		Privileged:    spec.Privileged,
-		NetworkMode:   spec.NetworkMode,
-		User:          spec.User,
-		Env:           append([]string(nil), spec.Env...),
-		LogRate:       spec.LogRate,
-		LogLine:       spec.LogLine,
-		StopDelay:     spec.StopDelay,
-		NoShell:       spec.NoShell,
-		SizeRw:        spec.WritableSize,
-		logs:          newLogBuffer(),
+		ID:             s.newIDLocked("container", spec.Name),
+		Name:           spec.Name,
+		Image:          spec.Image,
+		ImageID:        img.ID,
+		Cmd:            spec.Cmd,
+		Created:        now.Add(-age),
+		State:          state,
+		ExitCode:       spec.ExitCode,
+		Labels:         cloneMap(spec.Labels),
+		Tty:            spec.Tty,
+		Networks:       map[string]*Endpoint{},
+		Ports:          spec.Ports,
+		RestartPolicy:  "no",
+		RestartRetries: spec.RestartRetries,
+		AutoRemove:     spec.AutoRemove,
+		Resources:      defaultSwap(spec.Resources),
+		Health:         spec.Health,
+		RestartCount:   spec.RestartCount,
+		OOMKilled:      spec.OOMKilled,
+		StateError:     spec.StateError,
+		MemLimit:       spec.MemLimit,
+		Privileged:     spec.Privileged,
+		NetworkMode:    spec.NetworkMode,
+		User:           spec.User,
+		Env:            append([]string(nil), spec.Env...),
+		LogRate:        spec.LogRate,
+		LogLine:        spec.LogLine,
+		StopDelay:      spec.StopDelay,
+		NoShell:        spec.NoShell,
+		SizeRw:         spec.WritableSize,
+		logs:           newLogBuffer(),
+	}
+	if spec.RestartPolicy != "" {
+		c.RestartPolicy = spec.RestartPolicy
 	}
 	if len(c.Cmd) == 0 {
 		c.Cmd = []string{"/bin/app"}
@@ -273,6 +291,16 @@ func (s *Server) AddContainer(spec ContainerSpec) string {
 		s.beginRunLocked(c)
 	}
 	return c.ID
+}
+
+// defaultSwap is the daemon's swap default at create: a memory limit with
+// no swap gets a swap total of twice the memory (verified on Docker 29.10:
+// --memory 64m alone is inspected as MemorySwap 128 MiB).
+func defaultSwap(r container.Resources) container.Resources {
+	if r.Memory > 0 && r.MemorySwap == 0 {
+		r.MemorySwap = 2 * r.Memory
+	}
+	return r
 }
 
 func cloneMap(m map[string]string) map[string]string {
@@ -698,6 +726,7 @@ func (s *Server) handleContainerInspect(w http.ResponseWriter, ref string) {
 			NetworkMode:   container.NetworkMode(c.networkMode()),
 			Privileged:    c.Privileged,
 			RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyMode(c.RestartPolicy), MaximumRetryCount: c.RestartRetries},
+			AutoRemove:    c.AutoRemove,
 			PortBindings:  bindings,
 			Init:          c.Init,
 			ShmSize:       shm,

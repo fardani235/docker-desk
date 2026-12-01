@@ -101,6 +101,9 @@ const (
 	// request to a registry, not to a daemon. It is never sent by Execute:
 	// ExecuteRemoteDelete runs it (remotedelete.go).
 	OpDeleteRemoteTag
+	// OpUpdateContainer changes a container's limits and restart policy in
+	// place: one request, after the shown values are read again (update.go).
+	OpUpdateContainer
 )
 
 var opVerbs = map[Op]string{
@@ -110,7 +113,7 @@ var opVerbs = map[Op]string{
 	OpRemoveNetwork: "remove", OpConnect: "connect", OpDisconnect: "disconnect",
 	OpCreateContainer: "create", OpCopyIn: "copy", OpRename: "rename", OpPruneBuildCache: "prune",
 	OpPushImage: "push", OpTagImage: "tag", OpCopyImage: "copy",
-	OpDeleteRemoteTag: "delete",
+	OpDeleteRemoteTag: "delete", OpUpdateContainer: "update",
 }
 
 func (o Op) String() string { return opVerbs[o] }
@@ -167,6 +170,9 @@ type Step struct {
 	// Tag is an OpTagImage step's target and the image the form showed as
 	// holding it; ID is the source image's ID.
 	Tag *TagStep
+	// Update is an OpUpdateContainer step's shown values and request; ID
+	// and Name are the container's.
+	Update *UpdateStep
 	// Copy is an OpCopyIn step's source, destination and the walk the
 	// confirmation showed; ID and Name are the container's.
 	Copy *CopyStep

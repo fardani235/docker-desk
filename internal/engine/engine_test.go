@@ -299,6 +299,7 @@ func TestNeverForces(t *testing.T) {
 	_ = eng.UnpauseContainer(ctx, b)
 	_ = eng.DisconnectNetwork(ctx, srv.NetworkID("extra"), b)
 	_ = eng.ConnectNetwork(ctx, srv.NetworkID("n"), b)
+	_, _ = eng.UpdateContainer(ctx, b, UpdateSpec{CPUShares: 512})
 	_ = eng.KillContainer(ctx, b)
 	_ = eng.RemoveContainer(ctx, a)
 	_ = eng.RemoveContainer(ctx, b)
@@ -308,8 +309,8 @@ func TestNeverForces(t *testing.T) {
 	_ = eng.PullImage(ctx, "alpine", nil)
 
 	muts := srv.Mutations()
-	if len(muts) != 14 {
-		t.Fatalf("want 14 mutating requests, got %d: %v", len(muts), muts)
+	if len(muts) != 15 {
+		t.Fatalf("want 15 mutating requests, got %d: %v", len(muts), muts)
 	}
 	for _, r := range muts {
 		q := strings.ToLower(r.Query)

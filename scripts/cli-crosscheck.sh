@@ -47,7 +47,7 @@ expect_contains() { if printf '%s' "$2" | grep -qF -- "$3"; then ok "$1"; else b
 expect_fails()    { local name="$1" want="$2"; shift 2; local out; if out="$("$@" 2>&1)"; then bad "$name" "command succeeded: $out"; else expect_contains "$name" "$out" "$want"; fi; }
 
 (cd "$ROOT" && go build -o "$DIR/fake-dockerd" ./cmd/fake-dockerd)
-"$DIR/fake-dockerd" -socket "$SOCK" -refuse-push registry.sandbox.invalid/acme/legacy >"$DIR/fake.log" 2>&1 &
+"$DIR/fake-dockerd" -socket "$SOCK" -refuse-push registry.sandbox.invalid/acme/legacy -update-log "$DIR/updates.log" >"$DIR/fake.log" 2>&1 &
 FAKE_PID=$!
 for _ in $(seq 1 50); do [ -S "$SOCK" ] && break; sleep 0.1; done
 
@@ -310,6 +310,45 @@ expect_fails "rename: a name in use" "is already in use" d rename cross-clone-pr
 expect_fails "rename: an invalid name" "Invalid container name" d rename cross-clone-previous-1 'bad/name'
 d rm cross-clone-previous-1 >/dev/null
 d network rm cross-front cross-back >/dev/null
+
+echo "== edit limits: docker update against the desk's own request"
+# Two scratch containers with the same limits. The real CLI updates one;
+# the desk's own path — inspect, the form's pre-fill, the typed text, its
+# rules, the plan and the job (TestCrossCheckUpdate, run against this fake
+# only: the test guard and a version check refuse anything else) — updates
+# the other with the same values. The fake logs every update request's
+# non-zero fields; the two requests and the two results are compared field
+# by field.
+for c in cross-limits-cli cross-limits-desk; do
+  d create --name "$c" --memory 256m --memory-swap 512m --cpu-shares 256 --pids-limit 100 nginx:1.27 >/dev/null
+done
+d update --memory 384m --memory-swap 1g --cpu-shares 512 --cpuset-cpus 0-1 --pids-limit 200 --restart on-failure:3 cross-limits-cli >/dev/null
+if (cd "$ROOT" && TMPDIR=/tmp DOCKER_DESK_CROSSCHECK_HOST="$HOST" DOCKER_DESK_CROSSCHECK_CONTAINER=cross-limits-desk \
+      go test ./internal/plan/ -run '^TestCrossCheckUpdate$' -count=1 >"$DIR/desk-update.log" 2>&1); then
+  ok "update: the desk's edit ran"
+else
+  bad "update: the desk's edit ran" "$(tail -5 "$DIR/desk-update.log")"
+fi
+cli_req="$(grep '^cross-limits-cli ' "$DIR/updates.log" | tail -1 | cut -d' ' -f2-)"
+desk_req="$(grep '^cross-limits-desk ' "$DIR/updates.log" | tail -1 | cut -d' ' -f2-)"
+field() { printf '%s\n' "$1" | tr ' ' '\n' | grep "^$2=" || echo "$2 not sent"; }
+for f in Memory MemorySwap CpuShares CpusetCpus PidsLimit RestartPolicy; do
+  expect_eq "update request: $f" "$(field "$desk_req" "$f")" "$(field "$cli_req" "$f")"
+done
+expect_eq "update request: no other field set" "$desk_req" "$cli_req"
+lim='{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.CpuShares}} {{.HostConfig.CpusetCpus}} {{.HostConfig.PidsLimit}} {{.HostConfig.RestartPolicy.Name}}:{{.HostConfig.RestartPolicy.MaximumRetryCount}}'
+expect_eq "update result: the same stored values" "$(d inspect --format "$lim" cross-limits-desk)" "$(d inspect --format "$lim" cross-limits-cli)"
+expect_eq "update result: the values asked for" "$(d inspect --format "$lim" cross-limits-cli)" "402653184 1073741824 512 0-1 200 on-failure:3"
+expect_eq "update: the container kept its state" "$(d inspect --format '{{.State.Status}}' cross-limits-desk)" "created"
+expect_fails "update: memory above swap alone" "update the memoryswap at the same time" d update --memory 2g cross-limits-cli
+expect_eq "update: a refusal changes nothing" "$(d inspect --format "$lim" cross-limits-cli)" "402653184 1073741824 512 0-1 200 on-failure:3"
+d update --pids-limit -1 cross-limits-cli >/dev/null
+expect_eq "update: -1 removes the process limit" "$(d inspect --format '{{.HostConfig.PidsLimit}}' cross-limits-cli)" "0"
+d create --name cross-limits-quota --cpu-quota 50000 --cpu-period 100000 nginx:1.27 >/dev/null
+expect_fails "update: a CPU count beside a quota" "Nano CPUs cannot be updated as CPU Period has already been set" d update --cpus 1 cross-limits-quota
+d create --name cross-limits-rm --rm nginx:1.27 >/dev/null
+expect_fails "update: a restart policy with auto-remove" "AutoRemove is enabled" d update --restart always cross-limits-rm
+d rm cross-limits-cli cross-limits-desk cross-limits-quota cross-limits-rm >/dev/null
 
 echo "== volumes and networks"
 d volume create cross-vol >/dev/null

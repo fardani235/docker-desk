@@ -67,6 +67,10 @@ func (s *Server) handleContainerCreate(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, "invalid restart policy: maximum retry count can only be used with 'on-failure'")
 		return
 	}
+	if host.AutoRemove && policy != "no" {
+		httpError(w, http.StatusBadRequest, "can't create 'AutoRemove' container with restart policy")
+		return
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -158,7 +162,8 @@ func (s *Server) handleContainerCreate(w http.ResponseWriter, r *http.Request) {
 		StopTimeout:    cfg.StopTimeout,
 		Healthcheck:    cfg.Healthcheck,
 		Init:           host.Init,
-		Resources:      host.Resources,
+		Resources:      defaultSwap(host.Resources),
+		AutoRemove:     host.AutoRemove,
 		ShmSize:        host.ShmSize,
 		NetworkMode:    mode,
 		Networks:       map[string]*Endpoint{},

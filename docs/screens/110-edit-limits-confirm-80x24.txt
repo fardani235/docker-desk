@@ -1,0 +1,24 @@
+ Docker Desk  unix:///tmp/ddfake452070375/d.sock  ctx default  ● connected
+ Daemons [◆1 /tmp/ddfake…375/d.sock ●]                      M picker  < > focus
+┌─ 1 Kinds ──────┐┏━ ◆ 2 Containers (1 of 14) ━━━━━━━━━━━━━━━━━ filter: meter ━┓
+│▸ Containers  14│┃  NAME          IMAGE       STATE              CPU       MEM┃
+│  Images      17│┃▸ meter         acme/mete…  ● running    22.9% ▂▂▂    382MiB┃
+│ ┏━ ◆ Edit container limits ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+│ ┃                                                                          ┃━┛
+│ ┃ container  meter  (63dae98ad808)                                         ┃─┐
+│ ┃ daemon     unix:///tmp/ddfake452070375/d.sock  (context default)         ┃ │
+│ ┃                                                                          ┃ │
+│ ┃ • Memory: 256 MiB -> 384 MiB                                             ┃ │
+│ ┃ • Applied now: the running container gets the new values without a       ┃ │
+│ ┃   restart, and stays running.                                            ┃ │
+│ ┃ • meter keeps its ID, its name, its state and its logs; nothing else     ┃ │
+│ ┃   about it changes.                                                      ┃ │
+└─┃                                                                          ┃─┘
+┌─┃ y proceed  n / Esc cancel   (Enter does nothing here)                    ┃─┐
+│W┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │
+│Everything the daemon does                  ││Everything that changes the dae…│
+│shows up here as it happens.                ││runs here, in the background.   │
+│                                            ││                                │
+└────────────────────────────────────────────┘└────────────────────────────────┘
+
+ ↑↓ move  Space select  / filter  ⏎ actions  s start … Tab pane  ? keys  q quit

@@ -1,0 +1,40 @@
+ Docker Desk  unix:///tmp/ddfake547538871/d.sock  ctx default  Engine 29.0.0-fake  ● connected
+ Daemons [◆1 /tmp/ddfake…871/d.sock ●]                                          M picker  < > focus
+┌─ 1 Kinds ──────┐┏━ ◆ 2 Containers (1 of 14) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ filter: meter ━┓
+│▸ Containers  14│┃  NAME           IMAGE        STATE                CPU       MEM  STATUS        ┃
+│  Images      17│┃▸ meter          acme/meter…  ● running              …         …  Up 10 minutes ┃
+│  Volumes      7│┃                                                                                ┃
+│  Networks     7│┃                                                                                ┃
+│  Compose      2│┃                                                                                ┃
+│      ┏━ ◆ Edit container limits ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓      ┃
+│  ● 8 ┃                                                                                    ┃      ┃
+│  ‖ 1 ┃ container  meter  (63dae98ad808)  running                                          ┃      ┃
+│  ○ 5 ┃ daemon     unix:///tmp/ddfake547538871/d.sock  (context default)                   ┃━━━━━━┛
+│      ┃                                                                                    ┃pect ─┐
+│      ┃ ▸ Memory      > 256m                                                               ┃      │
+│      ┃   Mem + swap  > 512m                                                               ┃      │
+│      ┃   Reservation > unset: none                                                        ┃      │
+│      ┃   CPUs        > unset: no limit                                                    ┃      │
+│      ┃   CPU shares  > 512                                                                ┃      │
+│      ┃   Cpuset      > unset: any CPU                                                     ┃      │
+│      ┃   Processes   > unset: no limit                                                    ┃      │
+│      ┃   Restart       [no] always  unless-stopped  on-failure                            ┃      │
+│      ┃                                                                                    ┃      │
+│      ┃   not here    environment, command, ports and mounts cannot change in place: that  ┃      │
+│      ┃               is a re-create.                                                      ┃      │
+│      ┃                                                                                    ┃      │
+│      ┃ An empty field leaves its value as it is: the daemon cannot remove a limit         ┃      │
+│      ┃ through an update — only the process limit, with 0 or -1.                          ┃      │
+└──────┃ a size: 512m, 1.5g (b, k, m, g); at least 6m. Lowering it can get a container      ┃──────┘
+┌─ 4 Ev┃ that uses more killed                                                              ┃──────┐
+│Waitin┃ field 1 of 8  Tab ⇧Tab field  Enter review  Esc cancel                             ┃      │
+│Everyt┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛      │
+│shows up here as it happens.                            ││runs here, in the background.           │
+│                                                        ││                                        │
+│                                                        ││                                        │
+│                                                        ││                                        │
+│                                                        ││                                        │
+│                                                        ││                                        │
+└────────────────────────────────────────────────────────┘└────────────────────────────────────────┘
+
+ ↑↓ move  Space select  / filter  ⏎ actions  s start  t stop  R restart  … Tab pane  ? keys  q quit
