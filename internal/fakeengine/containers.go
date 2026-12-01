@@ -47,7 +47,11 @@ type Container struct {
 	StateError  string
 	Privileged  bool
 	NetworkMode string // "" means bridge
-	User        string
+	// MemLimit is the memory limit the statistics report: 0 reports the
+	// host's memory, as the daemon does for a container without a limit,
+	// and a negative value reports no limit at all (a zero limit).
+	MemLimit int64
+	User     string
 
 	// Set by POST /containers/create and reported by inspect, so that a
 	// container created by a re-create can be re-created again.
@@ -169,6 +173,9 @@ type ContainerSpec struct {
 	// WritableSize is the writable layer size=1 reports (0: derived from
 	// the name).
 	WritableSize int64
+	// MemLimit is the memory limit the statistics report, in bytes: 0
+	// reports the host's memory, a negative value no limit at all.
+	MemLimit int64
 }
 
 // AddContainer seeds a container and returns its ID. It emits no events:
@@ -205,6 +212,7 @@ func (s *Server) AddContainer(spec ContainerSpec) string {
 		RestartCount:  spec.RestartCount,
 		OOMKilled:     spec.OOMKilled,
 		StateError:    spec.StateError,
+		MemLimit:      spec.MemLimit,
 		Privileged:    spec.Privileged,
 		NetworkMode:   spec.NetworkMode,
 		User:          spec.User,

@@ -1,8 +1,8 @@
- Docker Desk  unix:///tmp/TestZstdImageInTheSandbox1514846199/001/sb.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Docker Desk  unix:///tmp/TestZstdImageInTheSandbox1724297954/001/sb.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
  Daemons [◆1 /tmp/TestZs…01/sb.sock ●]                                                                                            M picker  < > focus
-┌─ 1 Kinds ────────┐┌─ 2 Images (1 of 26) ──────────────────────────────────────── filter: zstd-app ─┐┌─ 4 Events ────────────────────────── ● live ─┐
+┌─ 1 Kinds ────────┐┌─ 2 Images (1 of 27) ──────────────────────────────────────── filter: zstd-app ─┐┌─ 4 Events ────────────────────────── ● live ─┐
 │  Containers    13││  REPOSITORY              TAG           IMAGE ID          SIZE    AGE   USED BY ││Waiting for engine events…                    │
-│▸ Images        26││▸ acme/zstd-app           1             3bdaed8af66c    54.5kB     3d         - ││Everything the daemon does                    │
+│▸ Images        27││▸ acme/zstd-app           1             3bdaed8af66c    54.5kB     3d         - ││Everything the daemon does                    │
 │  Volumes        7││                                                                                ││shows up here as it happens.                  │
 │  Networks       7││                                                                                ││                                              │
 │  Compose        2││                                                                                ││                                              │
@@ -16,7 +16,7 @@
 │                  ││                                                                                ││                                              │
 │                  │└────────────────────────────────────────────────────────────────────────────────┘│                                              │
 │                  │┏━ ◆ 3 Details: acme/zstd-app:1 ━━━━━━━ Info Inspect Findings Upstream [Layers] ━┓│                                              │
-│                  │┃Holders not known: s reads the layers of 25 other images, one inspect each (GET ┃│                                              │
+│                  │┃Holders not known: s reads the layers of 26 other images, one inspect each (GET ┃│                                              │
 │                  │┃only), to say which hold these 4 layers.                                        ┃│                                              │
 │                  │┃4 steps · 4 layers · the archive's history (exact: its empty_layer says which   ┃│                                              │
 │                  │┃steps made a layer)                                                             ┃│                                              │
@@ -28,10 +28,10 @@
 │                  │┃                                                                                ┃│                                              │
 │                  │┃                                                                                ┃└──────────────────────────────────────────────┘
 │                  │┃                                                                                ┃┌─ 5 Jobs ──────────────────────────── 1 done ─┐
-│                  │┃                                                                                ┃│▸ ✓ analyse image acme/zstd-app:1         12ms│
+│                  │┃                                                                                ┃│▸ ✓ analyse image acme/zstd-app:1         33ms│
 │                  │┃─────────────────────────────────────────────────────────────────────── 1 of 4 ─┃│                                              │
 │                  │┃step     1 of 4 · made layer L1 of 4 (bound by the archive's history)           ┃│                                              │
-│                  │┃held by  not known: s reads the layers of 25 other images                       ┃│                                              │
+│                  │┃held by  not known: s reads the layers of 26 other images                       ┃│                                              │
 │                  │┃size     16.2kB (the daemon's history) · its files hold 16.2kB · the archive    ┃│                                              │
 │                  │┃         stores 1.4kB (zstd)                                                    ┃│                                              │
 │                  │┃wrote    2 files · 0 directories · deleted 0 paths · 0 opaque directories       ┃│                                              │

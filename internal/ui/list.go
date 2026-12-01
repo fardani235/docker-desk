@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/fardani235/docker-desk/internal/attention"
 	"github.com/fardani235/docker-desk/internal/engine"
 	"github.com/fardani235/docker-desk/internal/escape"
+	"github.com/fardani235/docker-desk/internal/live"
 	"github.com/fardani235/docker-desk/internal/plan"
 )
 
@@ -44,12 +46,25 @@ type column struct {
 	prio  int  // columns with the highest prio are dropped first when narrow
 }
 
+// The Containers CPU cell: the percentage, a space, and the shape of the
+// recent CPU use. The number keeps the cpuNumW cells it always had and the
+// shape takes the rest of the cell: five cells of a cpuCellW cell, three of a
+// cpuCellNarrowW one, none of a cpuNumW one (see containerColumns). The
+// column does not grow.
+const (
+	cpuCellW       = 12
+	cpuCellNarrowW = 10
+	cpuNumW        = 6   // "100.0%"
+	cpuShapeLo     = 3   // fewer cells than this draw no shape at all
+	cpuAxis        = 100 // the shape's ceiling in percent: 100% = one core
+)
+
 var columns = [kindCount][]column{
 	KindContainers: {
 		{title: "NAME", min: 12, grow: 3},
 		{title: "IMAGE", min: 10, grow: 3, prio: 2},
 		{title: "STATE", min: 10},
-		{title: "CPU", min: 6, right: true, prio: 1},
+		{title: "CPU", min: cpuCellW, right: true, prio: 1},
 		{title: "MEM", min: 8, right: true, prio: 1},
 		{title: "STATUS", min: 12, grow: 2, prio: 3},
 		{title: "PORTS", min: 10, grow: 2, prio: 4},
@@ -91,6 +106,7 @@ const (
 	colContainerState = 2
 	colContainerCPU   = 3
 	colContainerMem   = 4
+	colContainerPorts = 6
 	// colImageUpstream is the image row's UPSTREAM cell.
 	colImageUpstream = 6
 )
@@ -625,10 +641,17 @@ func (m *Model) renderList(w, h int, focused bool) []string {
 	if k == KindContainers {
 		// The STATE column is as wide as its widest cell — a health word
 		// makes it longer. When that width would cost the list a column it
-		// otherwise has room for, the short form is drawn instead.
-		cols, shortState = stateColumns(cols, rows, w-cursorW)
+		// otherwise has room for, the short form is drawn instead. The CPU
+		// cell is as wide as the list can afford: see containerColumns.
+		cols, shortState = containerColumns(cols, rows, w-cursorW)
 	}
 	idx, widths := layoutColumns(cols, w-cursorW)
+	cpuW := 0
+	for ci := range idx {
+		if k == KindContainers && idx[ci] == colContainerCPU {
+			cpuW = widths[ci]
+		}
+	}
 	cell := func(text string, ci int) string {
 		if cols[idx[ci]].right {
 			return fitRight(text, widths[ci])
@@ -664,7 +687,7 @@ func (m *Model) renderList(w, h int, focused bool) []string {
 		cells := r.cells
 		if k == KindContainers {
 			cells = append([]string(nil), r.cells...)
-			cells[colContainerCPU], cells[colContainerMem] = m.liveCells(r)
+			cells[colContainerCPU], cells[colContainerMem] = m.liveCells(r, cpuW)
 			if shortState {
 				cells[colContainerState] = stateCell(r.state, r.health, true)
 			}
@@ -717,14 +740,29 @@ const stateNameRoom = 16
 // nothing it had: no column, and a NAME column still stateNameRoom wide.
 // Everywhere else the short form keeps the layout the list always had.
 func stateColumns(cols []column, rows []row, w int) ([]column, bool) {
-	full, short := cols[colContainerState].min, cols[colContainerState].min
-	health := false
+	return stateWidthsOf(cols, rows).columns(cols, w)
+}
+
+// stateWidths is what the rows ask of the STATE column: the width of its
+// widest cell in the full and in the short form, and whether any row has a
+// health at all.
+type stateWidths struct {
+	full, short int
+	health      bool
+}
+
+func stateWidthsOf(cols []column, rows []row) stateWidths {
+	sw := stateWidths{full: cols[colContainerState].min, short: cols[colContainerState].min}
 	for _, r := range rows {
-		health = health || r.health != ""
-		full = max(full, ansi.StringWidth(stateCell(r.state, r.health, false)))
-		short = max(short, ansi.StringWidth(stateCell(r.state, r.health, true)))
+		sw.health = sw.health || r.health != ""
+		sw.full = max(sw.full, ansi.StringWidth(stateCell(r.state, r.health, false)))
+		sw.short = max(sw.short, ansi.StringWidth(stateCell(r.state, r.health, true)))
 	}
-	if !health {
+	return sw
+}
+
+func (sw stateWidths) columns(cols []column, w int) ([]column, bool) {
+	if !sw.health {
 		// No health anywhere: the list is laid out as it always was.
 		return cols, false
 	}
@@ -733,7 +771,7 @@ func stateColumns(cols []column, rows []row, w int) ([]column, bool) {
 		out[colContainerState].min = min
 		return out
 	}
-	wide, narrow := with(full), with(short)
+	wide, narrow := with(sw.full), with(sw.short)
 	iw, ww := layoutColumns(wide, w)
 	in, _ := layoutColumns(narrow, w)
 	if len(iw) == len(in) && len(iw) > 0 && iw[0] == 0 && ww[0] >= stateNameRoom {
@@ -742,8 +780,44 @@ func stateColumns(cols []column, rows []row, w int) ([]column, bool) {
 	return narrow, true
 }
 
-// liveCells returns the CPU and memory cells of a container row.
-func (m *Model) liveCells(r row) (cpu, mem string) {
+// containerColumns decides the Containers columns for w cells: how wide the
+// CPU cell is, and (stateColumns) whether the STATE cell is the short form.
+//
+// The shape of the CPU use is drawn where it costs the list nothing it had
+// with the bare number, the full health word included. One column may give
+// way to it: PORTS, the first the layout drops anyway and the one Info
+// repeats. So, in order: the wide cell, then the narrow one, at no cost;
+// then each of them at the cost of PORTS; and failing all four the number
+// alone, in the six cells it always had.
+func containerColumns(cols []column, rows []row, w int) ([]column, bool) {
+	sw := stateWidthsOf(cols, rows)
+	try := func(cpu int) (out []column, short bool, kept uint) {
+		c := append([]column(nil), cols...)
+		c[colContainerCPU].min = cpu
+		out, short = sw.columns(c, w)
+		idx, _ := layoutColumns(out, w)
+		for _, i := range idx {
+			kept |= 1 << uint(i)
+		}
+		return out, short, kept
+	}
+	base, baseShort, had := try(cpuNumW)
+	if had&(1<<colContainerCPU) == 0 {
+		return base, baseShort // no CPU column at all
+	}
+	for _, spare := range []uint{0, 1 << colContainerPorts} {
+		for _, cpu := range []int{cpuCellW, cpuCellNarrowW} {
+			if out, short, kept := try(cpu); short == baseShort && kept|spare == had|spare {
+				return out, short
+			}
+		}
+	}
+	return base, baseShort
+}
+
+// liveCells returns the CPU and memory cells of a container row, for a CPU
+// cell cpuW wide.
+func (m *Model) liveCells(r row, cpuW int) (cpu, mem string) {
 	if r.state != engine.StateRunning {
 		return "", ""
 	}
@@ -756,7 +830,47 @@ func (m *Model) liveCells(r row) (cpu, mem string) {
 	case st.Stale || st.Ended:
 		return "?", "?"
 	}
-	return fmt.Sprintf("%.1f%%", st.Latest.CPUPercent), humanIEC(st.Latest.MemUsed)
+	return cpuCell(st.Latest.CPUPercent, m.hub.StatsHistory(r.containerID, live.StatsHistory), cpuW), humanIEC(st.Latest.MemUsed)
+}
+
+// cpuCell is the percentage and, beside it, the shape of the CPU use over
+// the statistics window (hist, oldest first) in a cell w wide: the window
+// bucketed by maximum, on the 0 to 100% axis every row shares, so that the
+// busier row draws higher. The number wins the width: a number wider than
+// cpuNumW takes its cells from the shape, and below cpuShapeLo cells no
+// shape is drawn at all.
+func cpuCell(percent float64, hist []live.Sample, w int) string {
+	text := cpuPercent(percent)
+	room := min(w-cpuNumW-1, w-ansi.StringWidth(text)-1)
+	if room < cpuShapeLo || len(hist) == 0 || text == "?" {
+		return text
+	}
+	cpu := make([]float64, len(hist))
+	for i, x := range hist {
+		cpu[i] = x.CPUPercent
+	}
+	return text + " " + sparkline(buckets(cpu, room), room, cpuAxis)
+}
+
+// cpuPercent prints a CPU percentage; see percentText.
+func cpuPercent(v float64) string { return percentText(v) }
+
+// percentMax is the largest percentage printed as a number. No container
+// reaches it; a daemon that reports more is not telling a figure, and the
+// digits of one would push everything else off the line.
+const percentMax = 99999.9
+
+// percentText prints a percentage with its unit. What is not a number a
+// container can use — a NaN, an infinity, a negative value — is not printed
+// as one, and a value beyond percentMax is said to be beyond it.
+func percentText(v float64) string {
+	switch {
+	case math.IsNaN(v) || math.IsInf(v, 0) || v < 0:
+		return "?"
+	case v > percentMax:
+		return ">99999%"
+	}
+	return fmt.Sprintf("%.1f%%", v)
 }
 
 func (m *Model) listTitle() (title, right string) {

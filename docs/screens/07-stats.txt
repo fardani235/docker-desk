@@ -1,12 +1,12 @@
- Docker Desk  unix:///tmp/ddfake3437055837/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
- Daemons [◆1 /tmp/ddfake…837/d.sock ●]                                                                                            M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake63222762/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Daemons [◆1 /tmp/ddfake…762/d.sock ●]                                                                                            M picker  < > focus
 ┌─ 1 Kinds ────────┐┏━ ◆ 2 Containers (1 of 13) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ filter: shop-web ━┓┌─ 4 Events ────────────────────────── ● live ─┐
-│▸ Containers    13│┃  NAME             IMAGE          STATE          CPU       MEM  STATUS          ┃│  18:37:02 ctr kill sig 15 shop-web-1         │
-│  Images        16│┃▸ shop-web-1       nginx:1.27     ● running    90.7%    684MiB  Up 0 seconds    ┃│  18:37:02 ctr die exit 0 shop-web-1          │
-│  Volumes        7│┃                                                                                ┃│  18:37:02 net disconnect shop_default  ← sho…│
-│  Networks       7│┃                                                                                ┃│  18:37:02 ctr stop       shop-web-1          │
-│  Compose        2│┃                                                                                ┃│  18:37:03 net connect    shop_default  ← sho…│
-│                  │┃                                                                                ┃│  18:37:03 ctr start      shop-web-1          │
+│▸ Containers    13│┃  NAME           IMAGE        STATE                CPU       MEM  STATUS        ┃│  10:37:56 ctr kill sig 15 shop-web-1         │
+│  Images        16│┃▸ shop-web-1     nginx:1.27   ● running    93.8%   ▇▇▇    690MiB  Up 0 seconds  ┃│  10:37:56 ctr die exit 0 shop-web-1          │
+│  Volumes        7│┃                                                                                ┃│  10:37:56 net disconnect shop_default  ← sho…│
+│  Networks       7│┃                                                                                ┃│  10:37:56 ctr stop       shop-web-1          │
+│  Compose        2│┃                                                                                ┃│  10:37:56 net connect    shop_default  ← sho…│
+│                  │┃                                                                                ┃│  10:37:56 ctr start      shop-web-1          │
 │  ● 7 running     │┃                                                                                ┃│                                              │
 │  ‖ 1 paused      │┃                                                                                ┃│                                              │
 │  ○ 5 stopped     │┃                                                                                ┃│                                              │
@@ -16,20 +16,20 @@
 │                  │┃                                                                                ┃│                                              │
 │                  │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│                                              │
 │                  │┌─ 3 Details: shop-web-1 ────────── Info Changes Logs [Stats] Processes Inspect ─┐│                                              │
-│                  ││CPU     90.7%   peak 90.7%   (100% = one core)                                  ││                                              │
-│                  ││                                                                               █││                                              │
-│                  ││MEM     684MiB / 16.0GiB   4.2% of limit                                        ││                                              │
-│                  ││                                                                               █││                                              │
-│                  ││NET   ↓ 165kB/s    ↑ 3.4kB/s     total ↓ 24.9kB ↑ 513B                          ││                                              │
-│                  ││  ↓                                                                            █││                                              │
-│                  ││  ↑                                                                            █││                                              │
-│                  ││DISK  r 1.0MB/s    w 637kB/s     total r 152kB w 96.4kB                         ││                                              │
-│                  ││  r                                                                            █││                                              │
-│                  ││  w                                                                            █││                                              │
+│                  ││CPU    93.8%   peak 93.8%   axis 0-100% (100% = one core)                       ││                                              │
+│                  ││                                                                             ▇▇▇││                                              │
+│                  ││MEM     690MiB / 16.0GiB   4.2% of limit   peak 4.2%                            ││                                              │
+│                  ││                                                                             ▁▁▁││                                              │
+│                  ││NET   ↓ 171kB/s    ↑ 3.5kB/s     total ↓ 56.2kB ↑ 1.2kB                         ││                                              │
+│                  ││  ↓ peak 171kB/s                                                             ▇▇█││                                              │
+│                  ││  ↑ peak 3.5kB/s                                                             ▇▇█││                                              │
+│                  ││DISK  r 1.0MB/s    w 659kB/s     total r 342kB w 217kB                          ││                                              │
+│                  ││  r peak 1.0MB/s                                                             ▇▇█││                                              │
+│                  ││  w peak 659kB/s                                                             ▇▇█││                                              │
 │                  ││PIDS  24                                                                        │└──────────────────────────────────────────────┘
 │                  ││                                                                                │┌─ 5 Jobs ──────────────────────────── 2 done ─┐
-│                  ││1 samples, about one per second; newest on the right.                           ││▸ ✓ start container shop-web-1             0ms│
-│                  ││                                                                                ││  ✓ stop container shop-web-1              8ms│
+│                  ││3 samples, about one per second; newest on the right.                           ││▸ ✓ start container shop-web-1             2ms│
+│                  ││                                                                                ││  ✓ stop container shop-web-1              2ms│
 │                  ││                                                                                ││                                              │
 │                  ││                                                                                ││                                              │
 │                  ││                                                                                ││                                              │

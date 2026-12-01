@@ -1,19 +1,19 @@
- Docker Desk  unix:///tmp/ddfake1235058401/d.sock  ● connected  [READ-ONLY]
- Daemons [◆1 /tmp/ddfake…401/d.sock ● ro]                   M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake1011179674/d.sock  ● connected  [READ-ONLY]
+ Daemons [◆1 /tmp/ddfake…674/d.sock ● ro]                   M picker  < > focus
 ┏━ ◆ Tag search ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ tag        latest  exactly: never a pattern                                  ┃
 ┃ searches   2 repositories: 2 of local images                                 ┃
 ┃ result     latest: 2 found in 2 repositories asked · answered 0s ago         ┃
 ┃   REFERENCE                            DIGEST               HERE             ┃
-┃   127.0.0.1:44473/acme/api:latest                                            ┃
-┃ ▸ 127.0.0.1:44473/acme/web:latest      sha256:1ae25b90af67  here             ┃
+┃   127.0.0.1:38521/acme/api:latest                                            ┃
+┃ ▸ 127.0.0.1:38521/acme/web:latest      sha256:1ae25b90af67  here             ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃ ──────────────────────────────────────────────────────────── rows 1–2 of 2 ─ ┃
-┃ 127.0.0.1:44473/acme/web:latest  · described 0s ago · on 127.0.0.1:44473 an… ┃
+┃ 127.0.0.1:38521/acme/web:latest  · described 0s ago · on 127.0.0.1:38521 an… ┃
 ┃ digest     sha256:1ae25b90af67e2b370b4fe0943215d47204c5e83896143dcce79b32124 ┃
 ┃            69896c                                                            ┃
 ┃ here       here — local image 1ae25b90af67 records this digest               ┃

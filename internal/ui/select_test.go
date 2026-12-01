@@ -56,7 +56,9 @@ func TestSelectionSurvivesRefreshAndDropsVanishedObjects(t *testing.T) {
 	for _, name := range []string{"redis-cache", "old-migration"} {
 		found := false
 		for _, line := range strings.Split(screen, "\n") {
-			if strings.Contains(line, "✓"+name) {
+			// The NAME cell has its 12 cells here: the CPU cell beside
+			// it carries the shape, and a longer name is cut.
+			if strings.Contains(line, "✓"+name) || strings.Contains(line, "✓"+name[:11]+"…") {
 				found = true
 			}
 		}

@@ -1,29 +1,29 @@
- Docker Desk  unix:///tmp/ddfake98830359/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
- Daemons [◆1 /tmp/ddfake…359/d.sock ●]                                                                                  M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake1496119830/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Daemons [◆1 /tmp/ddfake…830/d.sock ●]                                                                                  M picker  < > focus
 ┌─ 1 Kinds ────────┐┏━ ◆ 2 Containers (13) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ 4 Events ────────────────────── ● live ─┐
-│▸ Containers    13│┃  NAME           IMAGE        STATE          CPU       MEM  STATUS        ┃│Waiting for engine events…                │
-│  Images        16│┃▸ distroless-s…  gcr.io/dis…  ● running        …         …  Up 5 hours    ┃│Everything the daemon does                │
-│  Volumes        7│┃  noisy-logger   alpine:3.20  ● running        …         …  Up 12 minutes ┃│shows up here as it happens.              │
-│  Networks       7│┃  paused-batch   alpine:3.20  ‖ paused                      Up 50 minute… ┃│                                          │
-│  Compose        2│┃  redis-cache    redis:7      ● running        …         …  Up 26 hours   ┃│                                          │
-│                  │┃  shop-api-1     shop/api:d…  ● running        …         …  Up 3 hours    ┃│                                          │
-│  ● 7 running     │┃  shop-db-1      postgres:16  ● healthy        …         …  Up 3 hours (… ┃│                                          │
-│  ‖ 1 paused      │┃  shop-web-1     nginx:1.27   ● running        …         …  Up 3 hours    ┃│                                          │
-│  ○ 5 stopped     │┃  slow-stopper   busybox:1.…  ● running        …         …  Up 40 minutes ┃│                                          │
-│                  │┃  blog-app-1     ghost:5      ○ exited                      Exited (0) 1… ┃│                                          │
-│                  │┃  blog-db-1      mysql:8      ○ exited                      Exited (0) 1… ┃│                                          │
-│                  │┃  old-migration  shop/api:d…  ○ exited                      Exited (0) 3… ┃│                                          │
+│▸ Containers    13│┃  NAME          IMAGE       STATE              CPU       MEM  STATUS      ┃│Waiting for engine events…                │
+│  Images        16│┃▸ distroless-…  gcr.io/di…  ● running            …         …  Up 5 hours  ┃│Everything the daemon does                │
+│  Volumes        7│┃  noisy-logger  alpine:3.…  ● running            …         …  Up 12 minut…┃│shows up here as it happens.              │
+│  Networks       7│┃  paused-batch  alpine:3.…  ‖ paused                          Up 50 minut…┃│                                          │
+│  Compose        2│┃  redis-cache   redis:7     ● running            …         …  Up 26 hours ┃│                                          │
+│                  │┃  shop-api-1    shop/api:…  ● running            …         …  Up 3 hours  ┃│                                          │
+│  ● 7 running     │┃  shop-db-1     postgres:…  ● healthy            …         …  Up 3 hours …┃│                                          │
+│  ‖ 1 paused      │┃  shop-web-1    nginx:1.27  ● running            …         …  Up 3 hours  ┃│                                          │
+│  ○ 5 stopped     │┃  slow-stopper  busybox:1…  ● running            …         …  Up 40 minut…┃│                                          │
+│                  │┃  blog-app-1    ghost:5     ○ exited                          Exited (0) …┃│                                          │
+│                  │┃  blog-db-1     mysql:8     ○ exited                          Exited (0) …┃│                                          │
+│                  │┃  old-migrati…  shop/api:…  ○ exited                          Exited (0) …┃│                                          │
 │                  │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│                                          │
 │                  │┌─ 3 Details: distroless-svc ───────────────────────────────── [Info] 1/6 ─┐│                                          │
 │                  ││Name     distroless-svc                                                   ││                                          │
 │                  ││ID       86f975de6cbb                                                     ││                                          │
 │                  ││Image    gcr.io/distroless/static:nonroot                                 ││                                          │
 │                  ││State    ● running   Up 5 hours                                           ││                                          │
-│                  ││Started  2026-11-28 13:38:15                                              ││                                          │
+│                  ││Started  2026-12-01 05:39:10                                              ││                                          │
 │                  ││Command  /svc                                                             ││                                          │
 │                  ││Restart  no (restarted 0×)                                                ││                                          │
 │                  ││Runtime  tty=false  privileged=false  env vars=1                          ││                                          │
-│                  ││Created  2026-11-28 13:38:15                                              ││                                          │
+│                  ││Created  2026-12-01 05:39:10                                              ││                                          │
 │                  ││                                                                          ││                                          │
 │                  ││Ports                                                                     │└──────────────────────────────────────────┘
 │                  ││  none                                                                    │┌─ 5 Jobs ─────────────────────────────────┐

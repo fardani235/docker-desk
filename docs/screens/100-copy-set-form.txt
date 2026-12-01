@@ -1,24 +1,24 @@
- Docker Desk  unix:///tmp/ddfake2781218819/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
- Daemons [◆1 /tmp/ddfake…819/d.sock ●]                                                                                  M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake3833780680/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Daemons [◆1 /tmp/ddfake…680/d.sock ●]                                                                                  M picker  < > focus
 ┏━ ◆ Files — the image's tree with the container's changes over it ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ shop-web-1 ━┓
 ┃ by name · 13 rows · 3 mar┏━ ◆ Copy the marked paths out of the container ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                          ┃
 ┃   container  shop-web-1 ·┃                                                                                    ┃                          ┃
 ┃   changes    15 listed by┃ container  shop-web-1  (f948ec4de9e4)                                              ┃                          ┃
-┃   overlay    3 added; siz┃ daemon     unix:///tmp/ddfake2781218819/d.sock  (context default)                  ┃                          ┃
+┃   overlay    3 added; siz┃ daemon     unix:///tmp/ddfake3833780680/d.sock  (context default)                  ┃                          ┃
 ┃   not read   1 change ben┃ paths      3 marked paths to copy                                                  ┃                          ┃
 ┃   deleted    1 deleted pa┃                                                                                    ┃                          ┃
 ┃   image      nginx:1.27 ·┃ New local folder                                                                   ┃                          ┃
 ┃   image      The image's ┃ > ~/dump                                                                           ┃Until then the rows are   ┃
-┃              the containe┃   will create /tmp/TestCopyMarkedSet3060359254/001/dump                            ┃                          ┃
+┃              the containe┃   will create /tmp/TestCopyMarkedSet1679304937/001/dump                            ┃                          ┃
 ┃                          ┃                                                                                    ┃                          ┃
-┃   NAME                   ┃   /var/lib/nginx/state.db  →  /tmp/TestCopyMarkedSet3060359254/001/dump/state.db   ┃YPE      LAYER  CHANGE    ┃
+┃   NAME                   ┃   /var/lib/nginx/state.db  →  /tmp/TestCopyMarkedSet1679304937/001/dump/state.db   ┃YPE      LAYER  CHANGE    ┃
 ┃   - etc/                 ┃       its type is not in the tree, and is known when the daemon answers: a         ┃ir       —      changed   ┃
 ┃     - nginx/             ┃       directory is copied with everything it holds now                             ┃ir       —      changed   ┃
 ┃ ▸✓      nginx.conf       ┃   /var/cache/nginx/client_temp                                                     ┃         —      changed   ┃
-┃   - run/                 ┃     → /tmp/TestCopyMarkedSet3060359254/001/dump/client_temp                        ┃ir       —      changed   ┃
+┃   - run/                 ┃     → /tmp/TestCopyMarkedSet1679304937/001/dump/client_temp                        ┃ir       —      changed   ┃
 ┃       nginx.pid          ┃       a directory: read from the container's current filesystem, so it may hold    ┃         —      added     ┃
 ┃     tmp                  ┃       paths the tree does not show                                                 ┃         —      changed   ┃
-┃   - var/                 ┃   /etc/nginx/nginx.conf  →  /tmp/TestCopyMarkedSet3060359254/001/dump/nginx.conf   ┃ir       —      changed   ┃
+┃   - var/                 ┃   /etc/nginx/nginx.conf  →  /tmp/TestCopyMarkedSet1679304937/001/dump/nginx.conf   ┃ir       —      changed   ┃
 ┃     - cache/             ┃       its type is not in the tree, and is known when the daemon answers: a         ┃ir       —      changed   ┃
 ┃       - nginx/           ┃       directory is copied with everything it holds now                             ┃ir       —      changed   ┃
 ┃  ✓        client_temp/   ┃                                                                                    ┃ir       —      added     ┃

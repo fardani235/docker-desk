@@ -1,8 +1,8 @@
- Docker Desk  unix:///tmp/TestZstdImageInTheSandbox1514846199/001/sb.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Docker Desk  unix:///tmp/TestZstdImageInTheSandbox1724297954/001/sb.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
  Daemons [◆1 /tmp/TestZs…01/sb.sock ●]                                                                                            M picker  < > focus
-┌─ 1 Kinds ────────┐┌─ 2 Images (1 of 26) ──────────────────────────────────────── filter: zstd-app ─┐┌─ 4 Events ────────────────────────── ● live ─┐
+┌─ 1 Kinds ────────┐┌─ 2 Images (1 of 27) ──────────────────────────────────────── filter: zstd-app ─┐┌─ 4 Events ────────────────────────── ● live ─┐
 │  Containers    13││  REPOSITORY              TAG           IMAGE ID          SIZE    AGE   USED BY ││Waiting for engine events…                    │
-│▸ Images        26││▸ acme/zstd-app           1             3bdaed8af66c    54.5kB     3d         - ││Everything the daemon does                    │
+│▸ Images        27││▸ acme/zstd-app           1             3bdaed8af66c    54.5kB     3d         - ││Everything the daemon does                    │
 │  Volumes        7││                                                                                ││shows up here as it happens.                  │
 │  Networks       7││                                                                                ││                                              │
 │  Compose        2││                                                                                ││                                              │
@@ -28,7 +28,7 @@
 │                  │┃                                                                                ┃│                                              │
 │                  │┃                                                                                ┃└──────────────────────────────────────────────┘
 │                  │┃                                                                                ┃┌─ 5 Jobs ──────────────────────────── 1 done ─┐
-│                  │┃─────────────────────────────────────────────────────────────────────── 1 of 4 ─┃│▸ ✓ analyse image acme/zstd-app:1         12ms│
+│                  │┃─────────────────────────────────────────────────────────────────────── 1 of 4 ─┃│▸ ✓ analyse image acme/zstd-app:1         33ms│
 │                  │┃why      The program the command names is not in the image: a container cannot s┃│                                              │
 │                  │┃         tart.                                                                  ┃│                                              │
 │                  │┃evidence python3 is not in the final filesystem                                 ┃│                                              │

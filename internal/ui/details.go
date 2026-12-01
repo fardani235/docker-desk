@@ -789,8 +789,13 @@ func (m *Model) renderStats(w, h int) []string {
 	case !state.HasSample:
 		return []string{st.tone(toneDim, "Waiting for the first samples…")}
 	}
+	return statsLines(st, state, m.hub.StatsHistory(r.containerID, live.StatsHistory), w, h)
+}
+
+// statsLines draws the Stats tab of a container that has samples: state is
+// what the stream says of itself and hist its samples, oldest first.
+func statsLines(st styles, state live.StatsState, hist []live.Sample, w, h int) []string {
 	s := state.Latest
-	hist := m.hub.StatsHistory(r.containerID, live.StatsHistory)
 	graphW := clamp(w-2, 10, live.StatsHistory)
 	series := func(f func(live.Sample) float64) []float64 {
 		out := make([]float64, len(hist))
@@ -799,21 +804,9 @@ func (m *Model) renderStats(w, h int) []string {
 		}
 		return out
 	}
-	peak := func(vs []float64) float64 {
-		p := 0.0
-		for _, v := range vs {
-			if v > p {
-				p = v
-			}
-		}
-		return p
-	}
-	cpu := series(func(x live.Sample) float64 { return x.CPUPercent })
-	mem := series(func(x live.Sample) float64 { return float64(x.MemUsed) })
-	rx := series(func(x live.Sample) float64 { return x.NetRxRate })
-	tx := series(func(x live.Sample) float64 { return x.NetTxRate })
-	rd := series(func(x live.Sample) float64 { return x.BlkRdRate })
-	wr := series(func(x live.Sample) float64 { return x.BlkWrRate })
+	// Every figure called a peak is the peak of what its shape draws: the
+	// newest samples, one per cell.
+	cpu := tail(series(func(x live.Sample) float64 { return x.CPUPercent }), graphW)
 
 	label := func(name string) string { return st.tone(toneAccent, fit(name, 6)) }
 	lines := []string{}
@@ -824,21 +817,62 @@ func (m *Model) renderStats(w, h int) []string {
 		}
 		lines = append(lines, st.tone(toneWarn, msg), "")
 	}
+	// CPU: a fixed axis, the one the list's rows share. Above one core the
+	// shape stays full and the number carries the value.
 	lines = append(lines,
-		label("CPU")+fmt.Sprintf("%6.1f%%", s.CPUPercent)+st.tone(toneDim, fmt.Sprintf("   peak %.1f%%   (100%% = one core)", peak(cpu))),
-		"  "+st.tone(toneGood, sparkline(cpu, graphW, 0)),
-		label("MEM")+fmt.Sprintf("%8s / %s", humanIEC(s.MemUsed), humanIEC(s.MemLimit))+st.tone(toneDim, fmt.Sprintf("   %.1f%% of limit", s.MemPercent)),
-		"  "+st.tone(toneAccent, sparkline(mem, graphW, 0)),
+		label("CPU")+fmt.Sprintf("%6s", percentText(s.CPUPercent))+st.tone(toneDim, fmt.Sprintf("   peak %s   axis 0-100%% (100%% = one core)", percentText(peakOf(cpu)))),
+		"  "+st.tone(toneGood, sparkline(cpu, graphW, cpuAxis)),
+	)
+	// Memory: against the container's limit, so that a slow climb towards
+	// it shows. The limit is the one printed, the newest sample's, for the
+	// whole window: a limit that was set or moved a minute ago does not
+	// leave half the shape on another scale. Without a limit there is no
+	// ceiling to draw against, and the window is its own scale.
+	used := tail(series(func(x live.Sample) float64 { return float64(x.MemUsed) }), graphW)
+	if s.MemLimit > 0 {
+		limit := float64(s.MemLimit)
+		mem := make([]float64, len(used))
+		for i, v := range used {
+			mem[i] = v / limit * 100
+		}
+		lines = append(lines,
+			label("MEM")+fmt.Sprintf("%8s / %s", humanIEC(s.MemUsed), humanIEC(s.MemLimit))+st.tone(toneDim, fmt.Sprintf("   %s of limit   peak %s", percentText(float64(s.MemUsed)/limit*100), percentText(peakOf(mem)))),
+			"  "+st.tone(toneAccent, sparkline(mem, graphW, 100)),
+		)
+	} else {
+		// The peak as the integer it is: no float goes back to a uint64.
+		top := uint64(0)
+		for _, x := range hist[len(hist)-len(used):] {
+			top = max(top, x.MemUsed)
+		}
+		lines = append(lines,
+			label("MEM")+fmt.Sprintf("%8s", humanIEC(s.MemUsed))+st.tone(toneDim, fmt.Sprintf("   peak %s   no limit: own scale", humanIEC(top))),
+			"  "+st.tone(toneAccent, sparkline(used, graphW, 0)),
+		)
+	}
+	// Network and disk have no ceiling: each series keeps its own scale,
+	// and its peak is printed beside it as the anchor.
+	const peakW = 17 // "peak " and a rate, and the gap before the shape
+	rateW := graphW - 2 - peakW
+	rate := func(mark string, f func(live.Sample) float64) string {
+		vs := tail(series(f), rateW)
+		return "  " + st.tone(toneDim, mark+" "+fit("peak "+humanRate(peakOf(vs)), peakW)) + sparkline(vs, rateW, 0)
+	}
+	lines = append(lines,
 		label("NET")+fmt.Sprintf("↓ %-10s ↑ %-10s", humanRate(s.NetRxRate), humanRate(s.NetTxRate))+st.tone(toneDim, fmt.Sprintf("  total ↓ %s ↑ %s", humanBytes(int64(s.NetRx)), humanBytes(int64(s.NetTx)))),
 	)
-	if h >= 12 {
-		lines = append(lines, "  "+st.tone(toneDim, "↓ ")+sparkline(rx, graphW-2, 0), "  "+st.tone(toneDim, "↑ ")+sparkline(tx, graphW-2, 0))
+	if h >= 12 && rateW > 0 {
+		lines = append(lines,
+			rate("↓", func(x live.Sample) float64 { return x.NetRxRate }),
+			rate("↑", func(x live.Sample) float64 { return x.NetTxRate }))
 	}
 	lines = append(lines,
 		label("DISK")+fmt.Sprintf("r %-10s w %-10s", humanRate(s.BlkRdRate), humanRate(s.BlkWrRate))+st.tone(toneDim, fmt.Sprintf("  total r %s w %s", humanBytes(int64(s.BlkRead)), humanBytes(int64(s.BlkWrite)))),
 	)
-	if h >= 15 {
-		lines = append(lines, "  "+st.tone(toneDim, "r ")+sparkline(rd, graphW-2, 0), "  "+st.tone(toneDim, "w ")+sparkline(wr, graphW-2, 0))
+	if h >= 15 && rateW > 0 {
+		lines = append(lines,
+			rate("r", func(x live.Sample) float64 { return x.BlkRdRate }),
+			rate("w", func(x live.Sample) float64 { return x.BlkWrRate }))
 	}
 	lines = append(lines,
 		label("PIDS")+fmt.Sprintf("%d", s.Pids),

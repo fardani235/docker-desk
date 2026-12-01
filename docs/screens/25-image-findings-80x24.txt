@@ -1,5 +1,5 @@
- Docker Desk  unix:///tmp/ddfake1086163850/d.sock  ● connected  [READ-ONLY]
- Daemons [◆1 /tmp/ddfake…850/d.sock ● ro]                   M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake2310557463/d.sock  ● connected  [READ-ONLY]
+ Daemons [◆1 /tmp/ddfake…463/d.sock ● ro]                   M picker  < > focus
 ┌─ 1 Kinds ──────┐┌─ 2 Images (1 of 16) ────────────────────── filter: shop/a ─┐
 │  Containers  13││  REPOSITORY        TAG        IMAGE ID          SIZE    AGE│
 │▸ Images      16││▸ shop/api          dev        073fe9aeb752     217MB    24h│
@@ -15,7 +15,7 @@
 │                │┃         layer 2.                                           ┃
 └────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌─ 4 Events ──────────────────────── ● live ─┐┌─ 5 Jobs ────────────── 1 done ─┐
-│Waiting for engine events…                  ││▸ ✓ analyse image shop/api… 35ms│
+│Waiting for engine events…                  ││▸ ✓ analyse image shop/api:… 7ms│
 │Everything the daemon does                  ││                                │
 │shows up here as it happens.                ││                                │
 │                                            ││                                │

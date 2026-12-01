@@ -338,6 +338,13 @@ func statsAt(c *Container, at time.Time, interval time.Duration) container.Stats
 	cur, e := sample(at)
 	prev, _ := sample(at.Add(-interval))
 	mem := p.mem * (1 + 0.3*math.Sin(2*math.Pi*e/(p.period*1.7)))
+	limit := uint64(fakeMemTotal)
+	switch {
+	case c.MemLimit > 0:
+		limit = uint64(c.MemLimit)
+	case c.MemLimit < 0:
+		limit = 0
+	}
 	return container.StatsResponse{
 		ID:          c.ID,
 		Name:        "/" + c.Name,
@@ -347,7 +354,7 @@ func statsAt(c *Container, at time.Time, interval time.Duration) container.Stats
 		PreCPUStats: prev,
 		MemoryStats: container.MemoryStats{
 			Usage: uint64(mem),
-			Limit: fakeMemTotal,
+			Limit: limit,
 			Stats: map[string]uint64{"inactive_file": uint64(mem * 0.1), "file": uint64(mem * 0.15), "anon": uint64(mem * 0.8)},
 		},
 		Networks: map[string]container.NetworkStats{

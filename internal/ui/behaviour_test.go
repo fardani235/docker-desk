@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/fardani235/docker-desk/internal/fakeengine"
 	"github.com/fardani235/docker-desk/internal/jobs"
@@ -413,11 +414,15 @@ func TestStatsView(t *testing.T) {
 	b.selectRow("shop-api-1")
 	// The list carries live CPU and memory for running containers.
 	b.until("live cells", func() bool {
-		cpu, mem := b.m.liveCells(b.m.rows[KindContainers][b.m.sel[KindContainers].idx])
-		return strings.HasSuffix(cpu, "%") && strings.HasSuffix(mem, "iB")
+		cpu, mem := b.m.liveCells(b.m.rows[KindContainers][b.m.sel[KindContainers].idx], cpuCellW)
+		// The percentage and, beside it, the shape of the recent CPU use.
+		pct, shape, ok := strings.Cut(cpu, "% ")
+		return ok && pct != "" && ansi.StringWidth(shape) == cpuCellW-cpuNumW-1 && ansi.StringWidth(cpu) <= cpuCellW && strings.HasSuffix(mem, "iB")
 	})
 	b.keys("]", "]", "]") // Info Changes Logs Stats
 	b.see("[Stats]", "CPU", "%", "MEM", "/ 16.0GiB", "NET", "↓", "↑", "DISK", "PIDS", "samples")
+	// The axes are said, and every shape without a ceiling prints its peak.
+	b.see("axis 0-100% (100% = one core)", "% of limit   peak ", "↓ peak ", "↑ peak ", "r peak ", "w peak ", "total ↓", "total r")
 	first := b.screen()
 	b.until("figures move", func() bool { b.settle(); return b.screen() != first })
 	b.until("history grows", func() bool { return len(b.m.hub.StatsHistory(b.srv.ContainerID("shop-api-1"), 100)) >= 10 })
@@ -454,12 +459,40 @@ func TestStatsStreamCapIsVisible(t *testing.T) {
 	}
 	notCollected := 0
 	for _, row := range b.m.rows[KindContainers] {
-		if cpu, _ := b.m.liveCells(row); cpu == "n/c" {
+		if cpu, _ := b.m.liveCells(row, cpuCellW); cpu == "n/c" {
 			notCollected++
 		}
 	}
 	if notCollected != 5 {
 		t.Fatalf("%d rows are marked as not collected, want the 5 beyond the cap", notCollected)
+	}
+	// A row without samples draws no shape: on screen its CPU and memory
+	// cells are the words that say why, and nothing else.
+	b.keys("g")
+	b.settle()
+	drawn := 0
+	for _, row := range b.m.rows[KindContainers] {
+		if cpu, _ := b.m.liveCells(row, cpuCellW); cpu != "n/c" {
+			continue
+		}
+		for _, line := range strings.Split(b.screen(), "\n") {
+			if !strings.Contains(line, " "+row.name+" ") {
+				continue
+			}
+			drawn++
+			// The cells after the state: CPU, then MEM.
+			_, after, _ := strings.Cut(strings.SplitN(line, "┃", 3)[1], "running")
+			cells := strings.Fields(after)
+			if len(cells) < 2 || cells[0] != "n/c" || cells[1] != "n/c" {
+				t.Errorf("the row of %s, beyond the cap, draws %q for CPU and MEM: %q", row.name, cells, line)
+			}
+			if strings.ContainsAny(strings.SplitN(line, "┃", 3)[1], "▁▂▃▄▅▆▇█") {
+				t.Errorf("the row of %s has no samples and draws a shape: %q", row.name, line)
+			}
+		}
+	}
+	if drawn == 0 {
+		t.Fatalf("no row beyond the cap is on screen:\n%s", b.screen())
 	}
 }
 

@@ -1,8 +1,8 @@
- Docker Desk  unix:///tmp/ddfake2949653137/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected  [READ-ONLY]
- Daemons [◆1 /tmp/ddfake…137/d.sock ● ro]                                                                                         M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake3129702476/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected  [READ-ONLY]
+ Daemons [◆1 /tmp/ddfake…476/d.sock ● ro]                                                                                         M picker  < > focus
 ┌─ 1 Kinds ────────┐┌─ 2 Containers (1 of 14) ────────────────────────────────────── filter: talker ─┐┌─ 4 Events ────────────────────────── ● live ─┐
-│▸ Containers    14││  NAME             IMAGE          STATE          CPU       MEM  STATUS          ││Waiting for engine events…                    │
-│  Images        16││▸ talker           alpine:3.20    ● running    72.5%   57.0MiB  Up 10 minutes   ││Everything the daemon does                    │
+│▸ Containers    14││  NAME           IMAGE        STATE                CPU       MEM  STATUS        ││Waiting for engine events…                    │
+│  Images        16││▸ talker         alpine:3.20  ● running    72.5% ▆▆▆▆▆   57.0MiB  Up 10 minutes ││Everything the daemon does                    │
 │  Volumes        7││                                                                                ││shows up here as it happens.                  │
 │  Networks       7││                                                                                ││                                              │
 │  Compose        2││                                                                                ││                                              │
@@ -18,7 +18,7 @@
 │                  │┃INFO boot c┃ ▸ text       text — # header lines, then the pane's text laid out for a page       ┃                               │
 │                  │┃ERROR disk ┃                                                                                    ┃                               │
 │                  │┃plain line ┃ Path                                                                               ┃                               │
-│                  │┃           ┃ > ~/docker-desk-logs-talker-20261128.txt                                           ┃                               │
+│                  │┃           ┃ > ~/docker-desk-logs-talker-20261201.txt                                           ┃                               │
 │                  │┃           ┃                                                                                    ┃                               │
 │                  │┃           ┃ • A capture: the text as the desk holds it, colour removed — times and the         ┃                               │
 │                  │┃           ┃   daemon's values included. It is not a report.                                    ┃                               │

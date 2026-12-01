@@ -227,6 +227,14 @@ func TestSession(t *testing.T) {
 	// --- live statistics ------------------------------------------------------
 	d.keys("]")
 	d.see("[Stats]", "CPU", "MEM", "NET", "DISK", "PIDS", "samples")
+	// The axes are said and every shape without a ceiling prints its peak;
+	// a few samples in, so that the capture shows shapes, not one cell.
+	d.see("axis 0-100% (100% = one core)", "% of limit   peak ", "↓ peak ", "↑ peak ", "r peak ", "w peak ")
+	for deadline := time.Now().Add(wait); !regexp.MustCompile(`\b([3-9]|\d\d+) samples`).MatchString(d.term.Screen()); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the statistics window did not reach three samples:\n%s", d.term.Screen())
+		}
+	}
 	d.shot("07-stats")
 	d.keys("]")
 	d.see("[Processes]", "CMD", "snapshot at")

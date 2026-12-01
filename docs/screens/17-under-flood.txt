@@ -1,14 +1,14 @@
- Docker Desk  unix:///tmp/ddfake2306287320/d.sock  ctx default  Engine 29.0.0-fake  on fake-dockerd  ● connected
- Daemons [◆1 /tmp/ddfake…320/d.sock ●]                                                                                                      M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake2136426225/d.sock  ctx default  Engine 29.0.0-fake  on fake-dockerd  ● connected
+ Daemons [◆1 /tmp/ddfake…225/d.sock ●]                                                                                                      M picker  < > focus
 ┌─ 1 Kinds ────────┐┏━ ◆ 2 Containers (7) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ 4 Events ───────────────────────────── ● live ─┐
-│▸ Containers     7│┃  NAME           IMAGE        STATE          CPU       MEM  STATUS         PORTS       ┃│Waiting for engine events…                       │
-│  Images         1│┃▸ aa-flood       app:1        ● running   125.8%    664MiB  Up 10 minutes              ┃│Everything the daemon does                       │
-│  Volumes        0│┃  svc-0          app:1        ● running    48.1%    103MiB  Up 10 minutes              ┃│shows up here as it happens.                     │
-│  Networks       3│┃  svc-1          app:1        ● running     1.0%   77.8MiB  Up 10 minutes              ┃│                                                 │
-│  Compose        0│┃  svc-2          app:1        ● running    17.1%   65.8MiB  Up 10 minutes              ┃│                                                 │
-│                  │┃  svc-3          app:1        ● running    57.9%   59.6MiB  Up 10 minutes              ┃│                                                 │
-│  ● 7 running     │┃  svc-4          app:1        ● running    17.1%   78.8MiB  Up 10 minutes              ┃│                                                 │
-│  ○ 0 stopped     │┃  svc-5          app:1        ● running    57.1%   91.8MiB  Up 10 minutes              ┃│                                                 │
+│▸ Containers     7│┃  NAME          IMAGE       STATE              CPU       MEM  STATUS        PORTS      ┃│Waiting for engine events…                       │
+│  Images         1│┃▸ aa-flood      app:1       ● running   128.3% ▇██    662MiB  Up 10 minut…             ┃│Everything the daemon does                       │
+│  Volumes        0│┃  svc-0         app:1       ● running    48.9% ▃▄▄    104MiB  Up 10 minut…             ┃│shows up here as it happens.                     │
+│  Networks       3│┃  svc-1         app:1       ● running     1.0% ▁▁▁   78.6MiB  Up 10 minut…             ┃│                                                 │
+│  Compose        0│┃  svc-2         app:1       ● running    16.1% ▃▃▂   66.4MiB  Up 10 minut…             ┃│                                                 │
+│                  │┃  svc-3         app:1       ● running    56.6% ▅▅▅   59.4MiB  Up 10 minut…             ┃│                                                 │
+│  ● 7 running     │┃  svc-4         app:1       ● running    17.5% ▁▂▂   78.0MiB  Up 10 minut…             ┃│                                                 │
+│  ○ 0 stopped     │┃  svc-5         app:1       ● running    60.1% ▃▄▅   91.1MiB  Up 10 minut…             ┃│                                                 │
 │                  │┃                                                                                       ┃│                                                 │
 │                  │┃                                                                                       ┃│                                                 │
 │                  │┃                                                                                       ┃│                                                 │
@@ -17,29 +17,29 @@
 │                  │┃                                                                                       ┃│                                                 │
 │                  │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│                                                 │
 │                  │┌─ 3 Details: aa-flood ─────────────────── Info Changes [Logs] Stats Processes Inspect ─┐│                                                 │
-│                  ││line 527978 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527979 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527980 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527981 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527982 level=warn msg="slow request" path=/api/items status=200 took=1.8s         ││                                                 │
-│                  ││line 527983 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527984 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527985 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527986 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527987 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527988 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527989 level=info msg="request handled" path=/api/items status=200                │└─────────────────────────────────────────────────┘
-│                  ││line 527990 level=info msg="request handled" path=/api/items status=200                │┌─ 5 Jobs ────────────────────────────────────────┐
-│                  ││line 527991 level=info msg="request handled" path=/api/items status=200                ││No jobs yet.                                     │
-│                  ││line 527992 level=error msg="upstream timed out" path=/api/orders status=500           ││Everything that changes the daemon               │
-│                  ││line 527993 level=info msg="request handled" path=/api/items status=200                ││runs here, in the background.                    │
-│                  ││line 527994 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527995 level=warn msg="slow request" path=/api/items status=200 took=1.8s         ││                                                 │
-│                  ││line 527996 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527997 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527998 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││line 527999 level=info msg="request handled" path=/api/items status=200                ││                                                 │
-│                  ││● following · 5000 lines · 499999 older lines scrolled out                             ││                                                 │
+│                  ││line 555308 level=warn msg="slow request" path=/api/items status=200 took=1.8s         ││                                                 │
+│                  ││line 555309 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555310 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555311 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555312 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555313 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555314 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555315 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555316 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555317 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555318 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555319 level=info msg="request handled" path=/api/items status=200                │└─────────────────────────────────────────────────┘
+│                  ││line 555320 level=info msg="request handled" path=/api/items status=200                │┌─ 5 Jobs ────────────────────────────────────────┐
+│                  ││line 555321 level=warn msg="slow request" path=/api/items status=200 took=1.8s         ││No jobs yet.                                     │
+│                  ││line 555322 level=info msg="request handled" path=/api/items status=200                ││Everything that changes the daemon               │
+│                  ││line 555323 level=info msg="request handled" path=/api/items status=200                ││runs here, in the background.                    │
+│                  ││line 555324 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555325 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555326 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555327 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555328 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││line 555329 level=info msg="request handled" path=/api/items status=200                ││                                                 │
+│                  ││● following · 5000 lines · 527329 older lines scrolled out                             ││                                                 │
 └──────────────────┘└───────────────────────────────────────────────────────────────────────────────────────┘└─────────────────────────────────────────────────┘
 
  ↑↓ move  Space select  / filter  ⏎ actions  s start  t stop  R restart  p pause  u unpause  K kill  d remove  n new  e shell          Tab pane  ? keys  q quit

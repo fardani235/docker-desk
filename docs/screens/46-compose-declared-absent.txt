@@ -1,5 +1,5 @@
- Docker Desk  unix:///tmp/ddfake3496832184/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
- Daemons [◆1 /tmp/ddfake…184/d.sock ●]                                                                                  M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake1121015473/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Daemons [◆1 /tmp/ddfake…473/d.sock ●]                                                                                  M picker  < > focus
 ┌─ 1 Kinds ────────┐┌─ 2 Compose (2) ──────────────────────────────────────────────────────────┐┌─ 4 Events ────────────────────── ● live ─┐
 │  Containers    13││  PROJECT                    CONTAINERS   RUNNING  WORKING DIR            ││Waiting for engine events…                │
 │  Images        16││▸ blog                                2         0  /tmp/TestComposeDeclar…││Everything the daemon does                │
@@ -16,19 +16,19 @@
 │                  │└──────────────────────────────────────────────────────────────────────────┘│                                          │
 │                  │┏━ ◆ 3 Details: blog ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Info [Declared] ━┓│                                          │
 │                  │┃project      blog · 2 containers, 0 running                               ┃│                                          │
-│                  │┃working dir  /tmp/TestComposeDeclared44-compose-declared45766303/001/blog ┃│                                          │
-│                  │┃config file  /tmp/TestComposeDeclared44-compose-declared45766303/001/blog/┃│                                          │
-│                  │┃             compose.yaml                                                 ┃│                                          │
+│                  │┃working dir  /tmp/TestComposeDeclared44-compose-declared2022472679/001/blo┃│                                          │
+│                  │┃             g                                                            ┃│                                          │
+│                  │┃config file  /tmp/TestComposeDeclared44-compose-declared2022472679/001/blo┃│                                          │
+│                  │┃             g/compose.yaml                                               ┃│                                          │
 │                  │┃daemon       local (unix socket): the paths are on this machine           ┃│                                          │
-│                  │┃newest       blog-app-1, created 2026-11-27 12:36:54 (30h ago)            ┃│                                          │
+│                  │┃newest       blog-app-1, created 2026-11-30 04:37:43 (30h ago)            ┃│                                          │
 │                  │┃written      unknown: nothing has been read                               ┃│                                          │
 │                  │┃                                                                          ┃│                                          │
 │                  │┃Cannot be compared: there is no file at                                   ┃│                                          │
-│                  │┃/tmp/TestComposeDeclared44-compose-declared45766303/001/blog/compose.yaml ┃│                                          │
-│                  │┃on this machine.                                                          ┃└──────────────────────────────────────────┘
-│                  │┃Enter reads the file again.                                               ┃┌─ 5 Jobs ────────────────────── 1 failed ─┐
-│                  │┃                                                                          ┃│▸ ✗ compare with the compose file blog 0ms│
-│                  │┃                                                                          ┃│  ✓ compare with the compose file shop 1ms│
+│                  │┃/tmp/TestComposeDeclared44-compose-declared2022472679/001/blog/compose.yam┃└──────────────────────────────────────────┘
+│                  │┃l on this machine.                                                        ┃┌─ 5 Jobs ────────────────────── 1 failed ─┐
+│                  │┃Enter reads the file again.                                               ┃│▸ ✗ compare with the compose file blog 2ms│
+│                  │┃                                                                          ┃│  ✓ compare with the compose file shop 0ms│
 │                  │┃                                                                          ┃│                                          │
 │                  │┃                                                                          ┃│                                          │
 │                  │┃                                                                          ┃│                                          │
@@ -36,5 +36,5 @@
 │                  │┃                                                                          ┃│                                          │
 │                  │┃                                                                          ┃│                                          │
 └──────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────┘
- ✗ compare with the compose file blog: there is no file at /tmp/TestComposeDeclared44-compose-declared45766303/001/blog/compose.yaml on thi…
+ ✗ compare with the compose file blog: there is no file at /tmp/TestComposeDeclared44-compose-declared2022472679/001/blog/compose.yaml on t…
  / find  ↑↓ scroll  [ ] tab  ⏎ compare with the file  W save text  t stop project  d remove project                Tab pane  ? keys  q quit

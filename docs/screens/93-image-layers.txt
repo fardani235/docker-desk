@@ -1,5 +1,5 @@
- Docker Desk  unix:///tmp/ddfake1060597305/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
- Daemons [◆1 /tmp/ddfake…305/d.sock ●]                                                              M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake581763050/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Daemons [◆1 /tmp/ddfake…050/d.sock ●]                                                              M picker  < > focus
 ┌─ 1 Kinds ────────┐┌─ 2 Images (2 of 18) ─────────────────────── filter: steps ─┐┌─ 4 Events ──────────────── ● live ─┐
 │  Containers    13││  REPOSITORY        TAG        IMAGE ID          SIZE    AGE││Waiting for engine events…          │
 │▸ Images        18││▸ acme/steps        1          95beb1cbd99a    91.5MB     2d││Everything the daemon does          │
@@ -28,8 +28,8 @@
 │                  │┃   5 L4        -  COPY app /app                             ┃│                                    │
 │                  │┃   6 config       LABEL org.opencontainers.image.title=steps┃└────────────────────────────────────┘
 │                  │┃   7 L5        1  WORKDIR /srv                              ┃┌─ 5 Jobs ────────────────── 2 done ─┐
-│                  │┃   8 config       CMD ["/app/server"]                       ┃│▸ ✓ read image layers 17 image… 39ms│
-│                  │┃─────────────────────────────────────────────────── 1 of 8 ─┃│  ✓ analyse image acme/steps:1  25ms│
+│                  │┃   8 config       CMD ["/app/server"]                       ┃│▸ ✓ read image layers 17 image… 67ms│
+│                  │┃─────────────────────────────────────────────────── 1 of 8 ─┃│  ✓ analyse image acme/steps:1  10ms│
 │                  │┃step     1 of 8 · made layer L1 of 5 (bound by the archive's┃│                                    │
 │                  │┃         history)                                           ┃│                                    │
 │                  │┃held by  1 other image: acme/steps-base:1                   ┃│                                    │

@@ -1,10 +1,10 @@
- Docker Desk  unix:///tmp/ddfake3437055837/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
- Daemons [◆1 /tmp/ddfake…837/d.sock ●]                                                                                            M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake63222762/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Daemons [◆1 /tmp/ddfake…762/d.sock ●]                                                                                            M picker  < > focus
 ┌─ 1 Kinds ────────┐┏━ ◆ 2 Containers (1 of 13) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ filter: shop-web ━┓┌─ 4 Events ────────────────────────── ● live ─┐
-│▸ Containers    13│┃  NAME             IMAGE          STATE          CPU       MEM  STATUS          ┃│  18:37:02 ctr kill sig 15 shop-web-1         │
-│  Images        16│┃▸ shop-web-1       nginx:1.27     ○ exited                      Exited (0) 0 …  ┃│  18:37:02 ctr die exit 0 shop-web-1          │
-│  Volumes        7│┃                                                                                ┃│  18:37:02 net disconnect shop_default  ← sho…│
-│  Networks       7│┃                                                                                ┃│  18:37:02 ctr stop       shop-web-1          │
+│▸ Containers    13│┃  NAME           IMAGE        STATE                CPU       MEM  STATUS        ┃│  10:37:56 ctr kill sig 15 shop-web-1         │
+│  Images        16│┃▸ shop-web-1     nginx:1.27   ○ exited                            Exited (0) 0… ┃│  10:37:56 ctr die exit 0 shop-web-1          │
+│  Volumes        7│┃                                                                                ┃│  10:37:56 net disconnect shop_default  ← sho…│
+│  Networks       7│┃                                                                                ┃│  10:37:56 ctr stop       shop-web-1          │
 │  Compose        2│┃                                                                                ┃│                                              │
 │                  │┃                                                                                ┃│                                              │
 │  ● 6 running     │┃                                                                                ┃│                                              │
@@ -21,14 +21,14 @@
 │                  ││Image     nginx:1.27                                                            ││                                              │
 │                  ││State     ○ exited   Exited (0) 0 seconds ago                                   ││                                              │
 │                  ││Compose   shop / web                                                            ││                                              │
-│                  ││Started   2026-11-28 15:37:01                                                   ││                                              │
-│                  ││Finished  2026-11-28 18:37:02   exit code 0                                     ││                                              │
+│                  ││Started   2026-12-01 07:37:54                                                   ││                                              │
+│                  ││Finished  2026-12-01 10:37:56   exit code 0                                     ││                                              │
 │                  ││Command   nginx -g daemon off;                                                  ││                                              │
 │                  ││Restart   no (restarted 0×)                                                     ││                                              │
 │                  ││Runtime   tty=false  privileged=false  env vars=1                               ││                                              │
-│                  ││Created   2026-11-28 15:37:01                                                   │└──────────────────────────────────────────────┘
+│                  ││Created   2026-12-01 07:37:54                                                   │└──────────────────────────────────────────────┘
 │                  ││                                                                                │┌─ 5 Jobs ──────────────────────────── 1 done ─┐
-│                  ││Ports                                                                           ││▸ ✓ stop container shop-web-1              8ms│
+│                  ││Ports                                                                           ││▸ ✓ stop container shop-web-1              2ms│
 │                  ││  none                                                                          ││                                              │
 │                  ││                                                                                ││                                              │
 │                  ││Networks                                                                        ││                                              │

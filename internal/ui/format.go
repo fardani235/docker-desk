@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -103,8 +104,13 @@ func humanIEC(n uint64) string {
 }
 
 func humanRate(bytesPerSec float64) string {
-	if bytesPerSec < 0 {
+	// Clamped before the conversion: a rate beyond int64 (a daemon can
+	// report a counter jump over a nanosecond) would convert to anything.
+	if !(bytesPerSec > 0) {
 		bytesPerSec = 0
+	}
+	if bytesPerSec >= math.MaxInt64 {
+		return humanBytes(math.MaxInt64) + "/s"
 	}
 	return humanBytes(int64(bytesPerSec)) + "/s"
 }
@@ -152,35 +158,92 @@ func timeOrDash(t time.Time) string {
 	return t.Local().Format("2006-01-02 15:04:05")
 }
 
-// sparkline draws values as one row of block characters, scaled to max
-// (or to the largest value when max <= 0), right-aligned in w cells.
-func sparkline(values []float64, w int, max float64) string {
-	const blocks = "▁▂▃▄▅▆▇█"
-	runes := []rune(blocks)
-	if len(values) > w {
-		values = values[len(values)-w:]
+// buckets reduces values to at most n cells, oldest first, each cell the
+// maximum of the samples it covers: a burst anywhere in a bucket still shows.
+// A series no longer than n is returned as it is.
+func buckets(values []float64, n int) []float64 {
+	if n <= 0 || len(values) == 0 {
+		return nil
 	}
-	if max <= 0 {
+	if len(values) <= n {
+		return values
+	}
+	out := make([]float64, n)
+	for i := range out {
+		lo, hi := i*len(values)/n, (i+1)*len(values)/n
+		top := values[lo]
+		for _, v := range values[lo+1 : hi] {
+			// Written so that a NaN never displaces a number, and a number
+			// always displaces a NaN.
+			if v > top || top != top {
+				top = v
+			}
+		}
+		out[i] = top
+	}
+	return out
+}
+
+// tail returns the newest n values: the window a sparkline n cells wide draws.
+func tail(values []float64, n int) []float64 {
+	if n <= 0 {
+		return nil
+	}
+	if len(values) > n {
+		return values[len(values)-n:]
+	}
+	return values
+}
+
+// peakOf is the largest value of a series, and 0 for an empty one.
+func peakOf(values []float64) float64 {
+	p := 0.0
+	for _, v := range values {
+		if v > p {
+			p = v
+		}
+	}
+	return p
+}
+
+// sparkline draws the newest w values as one row of block characters,
+// right-aligned in w cells.
+//
+// With ceiling > 0 the axis is fixed: 0 to ceiling, the same for every series
+// drawn with it, so two shapes compare. A value at or above the ceiling draws
+// the full block. With ceiling <= 0 the series is scaled to its own largest
+// value.
+//
+// Zero draws a space, not the smallest block: on a fixed axis the smallest
+// block is an eighth of the height, and an idle series would look loaded.
+// Whatever is not a positive number (a negative value, a NaN) draws a space
+// too.
+func sparkline(values []float64, w int, ceiling float64) string {
+	if w <= 0 {
+		return ""
+	}
+	runes := []rune("▁▂▃▄▅▆▇█")
+	values = tail(values, w)
+	if !(ceiling > 0) || math.IsInf(ceiling, 0) {
+		ceiling = 0
 		for _, v := range values {
-			if v > max {
-				max = v
+			if v > ceiling && !math.IsInf(v, 0) {
+				ceiling = v
 			}
 		}
 	}
 	var sb strings.Builder
 	sb.WriteString(strings.Repeat(" ", w-len(values)))
+	top := len(runes) - 1
 	for _, v := range values {
-		idx := 0
-		if max > 0 {
-			idx = int(v / max * float64(len(runes)-1))
+		switch {
+		case !(v > 0):
+			sb.WriteByte(' ')
+		case !(v < ceiling):
+			sb.WriteRune(runes[top])
+		default:
+			sb.WriteRune(runes[clamp(int(v/ceiling*float64(top)), 0, top)])
 		}
-		if idx < 0 {
-			idx = 0
-		}
-		if idx >= len(runes) {
-			idx = len(runes) - 1
-		}
-		sb.WriteRune(runes[idx])
 	}
 	return sb.String()
 }

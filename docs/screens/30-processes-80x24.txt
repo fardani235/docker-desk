@@ -1,18 +1,18 @@
- Docker Desk  unix:///tmp/ddfake2075342310/d.sock  ctx default  ● connected
- Daemons [◆1 /tmp/ddfake…310/d.sock ●]                      M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake2921671573/d.sock  ctx default  ● connected
+ Daemons [◆1 /tmp/ddfake…573/d.sock ●]                      M picker  < > focus
 ┌─ 1 Kinds ──────┐┌─ 2 Containers (1 of 13) ──────────────── filter: shop-web ─┐
-│▸ Containers  13││  NAME            IMAGE         STATE          CPU       MEM│
-│  Images      16││▸ shop-web-1      nginx:1.27    ● running    72.5%    487MiB│
+│▸ Containers  13││  NAME          IMAGE       STATE              CPU       MEM│
+│  Images      16││▸ shop-web-1    nginx:1.27  ● running    72.6%  ▅▆    487MiB│
 │  Volumes      7││                                                            │
 │  Networks     7│└────────────────────────────────────────────────────────────┘
 │  Compose      2│┏━ ◆ 3 Details: shop-web-1 ━━━━━━━━━━━━━━━━ [Processes] 5/6 ━┓
 │                │┃UID  PID  PPID C STIME TTY TIME     CMD                     ┃
-│  ● 7 running   │┃root 1037 1036 0 15:37 ?   00:00:01 nginx -g daemon off;    ┃
-│  ‖ 1 paused    │┃root 1038 1037 0 15:37 ?   00:00:00 /bin/sh -c sleep infini…┃
+│  ● 7 running   │┃root 1492 1491 0 07:38 ?   00:00:01 nginx -g daemon off;    ┃
+│  ‖ 1 paused    │┃root 1493 1492 0 07:38 ?   00:00:00 /bin/sh -c sleep infini…┃
 │  ○ 5 stopped   │┃                                                            ┃
 │                │┃                                                            ┃
 │                │┃                                                            ┃
-│                │┃snapshot at 18:37:17 · 2 processes · r takes a new one      ┃
+│                │┃snapshot at 10:38:12 · 2 processes · r takes a new one      ┃
 └────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌─ 4 Events ──────────────────────── ● live ─┐┌─ 5 Jobs ───────────────────────┐
 │Waiting for engine events…                  ││No jobs yet.                    │

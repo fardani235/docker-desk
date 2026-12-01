@@ -1,4 +1,4 @@
- Docker Desk  unix:///tmp/TestZstdImageInTheSandbox1514846199/001/sb.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Docker Desk  unix:///tmp/TestZstdImageInTheSandbox1724297954/001/sb.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
  Daemons [◆1 /tmp/TestZs…01/sb.sock ●]                                                                                            M picker  < > focus
 ┏━ ◆ Packages — what the SBOM declares, against what the image's databases say is installed ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ acme/zstd-app:1 ━┓
 ┃ by name · showing all · 73 of 73 rows                                                                                                              ┃

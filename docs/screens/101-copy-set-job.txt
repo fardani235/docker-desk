@@ -1,9 +1,9 @@
- Docker Desk  unix:///tmp/ddfake2781218819/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
- Daemons [◆1 /tmp/ddfake…819/d.sock ●]                                                                                  M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake3833780680/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Daemons [◆1 /tmp/ddfake…680/d.sock ●]                                                                                  M picker  < > focus
 ┌─ 1 Kinds ────────┐┌─ 2 Containers (1 of 13) ────────────────────────────── filter: shop-web ─┐┌─ 4 Events ────────────────────── ● live ─┐
-│▸ Containers    13││  NAME           IMAGE        STATE          CPU       MEM  STATUS        ││  11:36:42 ctr archive-path shop-web-1    │
-│  Images        16││▸ shop-web-1     nginx:1.27   ● running   103.3%    510MiB  Up 3 hours    ││  11:36:42 ctr archive-path shop-web-1    │
-│  Volumes        7││                                                                          ││  11:36:42 ctr archive-path shop-web-1    │
+│▸ Containers    13││  NAME          IMAGE       STATE              CPU       MEM  STATUS      ││  10:37:49 ctr archive-path shop-web-1    │
+│  Images        16││▸ shop-web-1    nginx:1.27  ● running    95.9% ▆▇▇    504MiB  Up 3 hours  ││  10:37:49 ctr archive-path shop-web-1    │
+│  Volumes        7││                                                                          ││  10:37:49 ctr archive-path shop-web-1    │
 │  Networks       7││                                                                          ││                                          │
 │  Compose        2││                                                                          ││                                          │
 │                  ││                                                                          ││                                          │
@@ -11,23 +11,23 @@
 │  ‖ 1 paused      ││      ┏━ ◆ Job #1 output ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                          │
 │  ○ 5 stopped     ││      ┃                                                                                    ┃                          │
 │                  ││      ┃ ✓ succeeded   copy out of 3 paths shop-web-1: 3 paths                              ┃                          │
-│                  ││      ┃ started 11:36:42 · ran 37ms                                                        ┃                          │
-│                  ││      ┃ on daemon unix:///tmp/ddfake2781218819/d.sock                                      ┃                          │
+│                  ││      ┃ started 10:37:49 · ran 6ms                                                         ┃                          │
+│                  ││      ┃ on daemon unix:///tmp/ddfake3833780680/d.sock                                      ┃                          │
 │                  │└──────┃                                                                                    ┃                          │
 │                  │┌─ 3 De┃ from shop-web-1 — 3 paths, one archive request each, in the order marked           ┃                          │
-│                  ││Name  ┃ to the new folder /tmp/TestCopyMarkedSet3060359254/001/dump                        ┃                          │
-│                  ││ID    ┃ copied /var/lib/nginx/state.db to /tmp/TestCopyMarkedSet3060359254/001/dump/state. ┃                          │
+│                  ││Name  ┃ to the new folder /tmp/TestCopyMarkedSet1679304937/001/dump                        ┃                          │
+│                  ││ID    ┃ copied /var/lib/nginx/state.db to /tmp/TestCopyMarkedSet1679304937/001/dump/state. ┃                          │
 │                  ││Image ┃ db — 4.1kB, 1 file                                                                 ┃                          │
-│                  ││State ┃ copied /var/cache/nginx/client_temp to /tmp/TestCopyMarkedSet3060359254/001/dump/c ┃                          │
+│                  ││State ┃ copied /var/cache/nginx/client_temp to /tmp/TestCopyMarkedSet1679304937/001/dump/c ┃                          │
 │                  ││Compos┃ lient_temp — 15B, 1 file, 1 directory                                              ┃                          │
-│                  ││Starte┃ copied /etc/nginx/nginx.conf to /tmp/TestCopyMarkedSet3060359254/001/dump/nginx.co ┃                          │
+│                  ││Starte┃ copied /etc/nginx/nginx.conf to /tmp/TestCopyMarkedSet1679304937/001/dump/nginx.co ┃                          │
 │                  ││Comman┃ nf — 85B, 1 file                                                                   ┃                          │
-│                  ││Restar┃ kept 3 of 3 sources in /tmp/TestCopyMarkedSet3060359254/001/dump — 4.2kB, 3 files, ┃                          │
+│                  ││Restar┃ kept 3 of 3 sources in /tmp/TestCopyMarkedSet1679304937/001/dump — 4.2kB, 3 files, ┃                          │
 │                  ││Runtim┃  1 directory                                                                       ┃                          │
 │                  ││Create┃ nothing was changed on the daemon: its archives were only read (GET)               ┃                          │
 │                  ││      ┃                                                                                    ┃──────────────────────────┘
 │                  ││Ports ┃ ↑↓ PgUp PgDn scroll  Esc close                                                     ┃━━━━━━━━━━━━━━━━━ 1 done ━┓
-│                  ││  0.0.┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛3 paths shop-web-1: … 37ms┃
+│                  ││  0.0.┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛3 paths shop-web-1: 3… 6ms┃
 │                  ││                                                                          │┃                                          ┃
 │                  ││Networks                                                                  │┃                                          ┃
 │                  ││  shop_default  172.18.0.2  gw 172.18.0.1                                 │┃                                          ┃

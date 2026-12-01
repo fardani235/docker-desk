@@ -1,12 +1,12 @@
- Docker Desk  unix:///tmp/ddfake3089190914/d.sock  ctx default  Engine 29.0.0-fake  on fake-dockerd  ● connected
- Daemons [◆1 /tmp/ddfake…914/d.sock ●]                                                                                                      M picker  < > focus
+ Docker Desk  unix:///tmp/ddfake1093351492/d.sock  ctx default  Engine 29.0.0-fake  on fake-dockerd  ● connected
+ Daemons [◆1 /tmp/ddfake…492/d.sock ●]                                                                                                      M picker  < > focus
 ┏━ ◆ Tag search — one tag across repositories; every result is repository:tag ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ tag        latest  exactly: never a pattern                                                                                                                  ┃
 ┃ searches   4 repositories: 3 of local images, 1 added                                                                                                        ┃
 ┃ result     latest: 3 found in 4 repositories asked · 1 deleted from here since · 1 gave no list · answered 1s ago                                            ┃
 ┃   REFERENCE                                                    DIGEST               HERE                         ANSWER                                      ┃
-┃ ▸ 127.0.0.1:43717/acme/api:latest                                                                                lists it                                    ┃
-┃   127.0.0.1:43717/acme/base:latest                                                                               lists it                                    ┃
+┃ ▸ 127.0.0.1:33705/acme/api:latest                                                                                lists it                                    ┃
+┃   127.0.0.1:33705/acme/base:latest                                                                               lists it                                    ┃
 ┃   ghcr.io/acme/tool                                                                                              ghcr.io: could not connect (connection re…  ┃
 ┃                                                                                                                                                              ┃
 ┃                                                                                                                                                              ┃
@@ -35,12 +35,12 @@
 ┃                                                                                                                                                              ┃
 ┃                                                                                                                                                              ┃
 ┃ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── rows 1–3 of 3 ─ ┃
-┃ 127.0.0.1:43717/acme/api:latest  · on 127.0.0.1:43717 anonymously                                                                                            ┃
+┃ 127.0.0.1:33705/acme/api:latest  · on 127.0.0.1:33705 anonymously                                                                                            ┃
 ┃ digest     not asked: no manifest is read until a key rests the highlight on a row (↑ ↓, or Enter)                                                           ┃
-┃ delete     d deletes the manifest this tag names from 127.0.0.1:43717 — after naming the other tags on it, and only when 127.0.0.1:43717/acme/api:latest is  ┃
+┃ delete     d deletes the manifest this tag names from 127.0.0.1:33705 — after naming the other tags on it, and only when 127.0.0.1:33705/acme/api:latest is  ┃
 ┃            typed in full                                                                                                                                     ┃
 ┃                                                                                                                                                              ┃
 ┃                                                                                                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ✓ delete remote tag 127.0.0.1:43717/acme/web:latest
+ ✓ delete remote tag 127.0.0.1:33705/acme/web:latest
  ↑↓ move  e tag  a add repo  D discover  / filter  d delete…  r search again                                                                L Esc close  ? keys
