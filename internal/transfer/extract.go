@@ -156,6 +156,7 @@ func (x *extractor) entry(tr *tar.Reader, hdr *tar.Header, rel string) error {
 	default:
 		// A device, a FIFO, a socket, or anything newer: never made.
 		x.t.Skipped = append(x.t.Skipped, skipped(hdr.Name))
+		x.t.Dropped++
 		return nil
 	}
 }

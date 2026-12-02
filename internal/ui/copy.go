@@ -84,9 +84,14 @@ type copyWatch struct {
 	name        string
 }
 
-// onFilesCopyKey is o and i in the Files view.
+// onFilesCopyKey is o, i and C in the Files view. C — a copy to a container
+// on another daemon — has its own refusals and flow (filecopy.go).
 func (m *Model) onFilesCopyKey(key string, here *files.Row) {
 	fs := &m.fs
+	if key == "C" {
+		m.onFilesCopyRemoteKey(here)
+		return
+	}
 	if fs.kind != KindContainers {
 		m.setStatus(toneDim, "Copies are between a container and this machine: open the Files view on a container (Containers, then F). Nothing was sent.")
 		return
@@ -261,8 +266,8 @@ func copyWords(t transfer.Tree) string {
 	if t.Links > 0 {
 		parts = append(parts, files.Plural(t.Links, "symlink", "symlinks"))
 	}
-	if len(t.Skipped) > 0 {
-		parts = append(parts, fmt.Sprintf("%d skipped", len(t.Skipped)))
+	if t.Dropped > 0 {
+		parts = append(parts, fmt.Sprintf("%d skipped", t.Dropped))
 	}
 	return strings.Join(parts, ", ")
 }

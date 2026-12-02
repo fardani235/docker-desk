@@ -78,11 +78,12 @@ cleared.
 - **THEN** the two finished jobs disappear and the running job remains
 
 ### Requirement: Jobs belong to the daemon they run on
-Every job SHALL record the daemon it acts on, and the Jobs pane SHALL show that daemon's name with
-it. A job that spans two daemons — an image copy — SHALL record and show both. A job SHALL keep
-running on its daemon when the operator moves focus to another daemon. A daemon with a running
-job SHALL NOT be removed from the session until the job finishes or is cancelled; for a copy
-this holds for both daemons.
+
+Every job SHALL record the daemon it acts on, and the Jobs pane SHALL show that daemon's name
+with it. A job that spans two daemons — an image or a file copy — SHALL record and show both. A
+job SHALL keep running on its daemon when the operator moves focus to another daemon. A daemon
+with a running job SHALL NOT be removed from the session until the job finishes or is
+cancelled; for a copy this holds for both daemons.
 
 #### Scenario: Focus moves while a pull runs
 - **WHEN** a pull is running on one daemon and the operator focuses another daemon
@@ -97,7 +98,7 @@ this holds for both daemons.
 - **THEN** its outcome is shown in the Jobs pane with the daemon's name
 
 #### Scenario: A copy spans two daemons
-- **WHEN** an image copy runs from one daemon to another
+- **WHEN** an image or a file copy runs from one daemon to another
 - **THEN** the Jobs pane names both daemons with that job
 
 #### Scenario: Removing either daemon of a copy

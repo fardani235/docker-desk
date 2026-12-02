@@ -1,0 +1,46 @@
+ Docker Desk  unix:///tmp/ddfake3590988181/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Daemons [◆1 /tmp/ddfake…181/d.sock ●] │  2 staging ●                                                                                       M picker  < > focus
+┏━ ◆ Files — the image's tree with the container's changes over it ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ shop-web-1 ━┓
+┃ by name · 4 rows · filter: client_temp · 1 match of 13 searched                                                                                              ┃
+┃   container  shop-web-1 · f948ec4de9e4 · from nginx:1.27 (f673addec473)                                                                                      ┃
+┃   changes    15 listed by the daemon, read 1s ago · r reads them again                                                                                       ┃
+┃   overlay    3 added; sizes and layers are the image's                                                                                                       ┃
+┃   not read   1 change beneath a directory the container added: not drawn, its contents are not read                                                          ┃
+┃   deleted    1 deleted paths are not drawn until the image's files are read                                                                                  ┃
+┃   image      nginx:1.27 · f673addec473 · platform: the daemon's default · 188MB (the daemon's size)                                                          ┃
+┃   image      The image's files have not been read: Enter reads its archive (188MB from the daemon) as one job. Until then the rows are the container's       ┃
+┃              changes alone, without sizes.                                                                                                                   ┃
+┃                                    ┏━ ◆ Copy path to another daemon ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                    ┃
+┃   NAME                             ┃                                                                                    ┃   SIZE  TYPE      LAYER  CHANGE    ┃
+┃   - var/                           ┃ from       /tmp/ddfake3590988181/d.sock  unix:///tmp/ddfake3590988181/d.sock       ┃      —  dir       —      changed   ┃
+┃     - cache/                       ┃ container  shop-web-1  (f948ec4de9e4)                                              ┃      —  dir       —      changed   ┃
+┃       - nginx/                     ┃ path       /var/cache/nginx/client_temp                                            ┃      —  dir       —      changed   ┃
+┃ ▸         client_temp/             ┃ to         staging  unix:///tmp/ddfake3880044427/d.sock                            ┃      —  dir       —      added     ┃
+┃                                    ┃ container  stage-web  (0282d592f804, running)                                      ┃                                    ┃
+┃                                    ┃                                                                                    ┃                                    ┃
+┃                                    ┃ Destination path                                                                   ┃                                    ┃
+┃                                    ┃ > /var/cache/nginx/client_temp                                                     ┃                                    ┃
+┃                                    ┃                                                                                    ┃                                    ┃
+┃                                    ┃ • The path is the destination itself — the copy is written there, not inside it —  ┃                                    ┃
+┃                                    ┃   and its parent must already exist in the target container.                       ┃                                    ┃
+┃                                    ┃ • Files already there with the same names are replaced; other files there are left ┃                                    ┃
+┃                                    ┃   alone. The next step reads both daemons, shows what will happen and asks you to  ┃                                    ┃
+┃                                    ┃   type the destination's name.                                                     ┃                                    ┃
+┃                                    ┃ • The archive streams from one daemon into the other: no file is written on this   ┃                                    ┃
+┃                                    ┃   machine. Nothing has been sent yet.                                              ┃                                    ┃
+┃                                    ┃                                                                                    ┃                                    ┃
+┃                                    ┃ Enter read both daemons, then confirm  Esc cancel                                  ┃                                    ┃
+┃                                    ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                    ┃
+┃                                                                                                                                                              ┃
+┃ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 4 of 4 ─ ┃
+┃ path       /var/cache/nginx/client_temp                                                                                                                      ┃
+┃ type       directory                                                                                                                                         ┃
+┃ size       not read: the container added this path after its image, and the tree does not hold a container's sizes (Enter reads the file, o copies it out)   ┃
+┃ layer      none: not in the image's tree                                                                                                                     ┃
+┃ change     added by the container: a directory, with 1 changes listed beneath it; its contents are not read                                                  ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┃                                                                                                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ staging: connected (Engine 29.0.0-fake on staging-host) — > or M to focus it
+ ⏎ read the archive  ↑↓ move  →← open  s order  / filter  w export  r changes  Space mark  o copy out  i copy in  C copy to daemon  Esc cl… F Esc close  ? keys

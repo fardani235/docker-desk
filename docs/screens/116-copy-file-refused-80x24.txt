@@ -1,0 +1,24 @@
+ Docker Desk  unix:///tmp/ddfake1735443987/d.sock  ctx default  ● connected
+ Daemons [◆1 /tmp/ddfake…987/d.sock ●] │  2 staging ●       M picker  < > focus
+┏━┏━ ◆ Copy path to another daemon ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓━┓
+┃ ┃                                                                          ┃ ┃
+┃ ┃ from       /tmp/ddfake1735443987/d.sock  unix:///tmp/ddfake1735443987/d. ┃ ┃
+┃ ┃            sock                                                          ┃ ┃
+┃ ┃ container  shop-web-1  (f948ec4de9e4)                                    ┃ ┃
+┃ ┃ path       /var/lib/nginx/state.db                                       ┃ ┃
+┃ ┃ to         staging  unix:///tmp/ddfake4279804916/d.sock                  ┃ ┃
+┃ ┃ container  stage-web  (0282d592f804, running)                            ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃ Destination path                                                         ┃ ┃
+┃ ┃ > state.db                                                               ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃ • The path is the destination itself — the copy is written there, not    ┃ ┃
+┃ ┃   inside it — and its parent must already exist in the target container. ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃ ✗ The destination path must be absolute (start with /), not "state.db".  ┃ ┃
+┃ ┃   Nothing was sent.                                                      ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃ Enter read both daemons, then confirm  Esc cancel                        ┃ ┃
+┗━┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛━┛
+ staging: connected (Engine 29.0.0-fake on staging-host) — > or M to focus it
+ ⏎ read the file  a read the archive  ↑↓ move  →← open  s … F Esc close  ? keys

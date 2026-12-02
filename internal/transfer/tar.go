@@ -98,6 +98,7 @@ func writeEntry(ctx context.Context, tw *tar.Writer, p, entry string, fi fs.File
 		return writeFile(ctx, tw, p, hdr, fi, t, prog)
 	default:
 		t.Skipped = append(t.Skipped, skipped(entry))
+		t.Dropped++
 		return nil
 	}
 }

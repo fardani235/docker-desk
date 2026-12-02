@@ -4,7 +4,21 @@
 // no engine; every rule about names, links, special files, overwriting and
 // clean-up is enforced here, in one tested place.
 //
-// The rules:
+// Beside Tar (a local path to a tar) and Extract (a tar to a local path)
+// there is one stream-to-stream path, Rebase (rebase.go): a daemon's archive
+// of a container path, renamed and checked entry by entry on its way into
+// another daemon, for a copy between two daemons (openspec change
+// copy-file-between-daemons). It touches no local path at all. It holds
+// names to the same rules as Extract, and because it cannot reorder a stream
+// it is stricter where Extract reorders: an entry beneath a symlink, beneath
+// a directory the stream has not sent, or under a name already sent is
+// refused when it arrives, and a hard link is dropped unless its target was
+// already sent. A sparse entry and a name longer than a path can be are
+// refused, and the top-level entry can be pinned to what was confirmed
+// (RebaseTop). What crosses is contents, permission bits, times and links:
+// never ownership, set-id bits or extended attributes.
+//
+// The rules of Tar and Extract:
 //
 //   - A name is cleaned with path.Clean. An empty or absolute name, a ".."
 //     component or a NUL is refused: the archive is trying to escape.
@@ -50,8 +64,13 @@ type Tree struct {
 	Links   int // symlinks
 	Bytes   int64
 	// Skipped are the entries that are not a regular file, a directory or
-	// a symlink, each as "name: why", the name escaped (escape.Name).
+	// a symlink, each as "name: why", the name escaped (escape.Name). A
+	// caller may bound the list (Rebase names at most maxNamedDrops);
+	// Dropped is the true total.
 	Skipped []string
+	// Dropped is how many entries were not a regular file, a directory or
+	// a symlink, whether or not they are in Skipped.
+	Dropped int
 	// Removed is set by a failed or cancelled Extract: how many paths it
 	// had created and removed again.
 	Removed int
@@ -137,6 +156,7 @@ func count(t *Tree, p, root string, fi fs.FileInfo) {
 	default:
 		rel, _ := filepath.Rel(filepath.Dir(root), p)
 		t.Skipped = append(t.Skipped, skipped(filepath.ToSlash(rel)))
+		t.Dropped++
 	}
 }
 

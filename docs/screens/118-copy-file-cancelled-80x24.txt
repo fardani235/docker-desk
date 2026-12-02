@@ -1,0 +1,24 @@
+ Docker Desk  unix:///tmp/ddfake1735443987/d.sock  ctx default  ● connected
+ Daemons [◆1 /tmp/ddfake…987/d.sock ●] │  2 staging ●       M picker  < > focus
+┌─┏━ ◆ Job #1 output ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓─┐
+│▸┃                                                                          ┃M│
+│ ┃ /ddfake1735443987/d.sock (unix:///tmp/ddfake1735443987/d.sock)           ┃B│
+│ ┃ to   stage-web:/srv/data/state.db (container 0282d592f804) on staging (u ┃ │
+│ ┃ nix:///tmp/ddfake4279804916/d.sock)                                      ┃─┘
+│ ┃ the source is a file of 2.1 MB (2097152 bytes), by its daemon's stat     ┃─┐
+│ ┃ the destination is a file already: it is replaced                        ┃ │
+│ ┃ streaming: GET /containers/…/archive on the source → PUT /containers/…/a ┃ │
+│ ┃ rchive on the target                                                     ┃ │
+│ ┃ cancelled: both streams were closed. The target keeps what it already ac ┃ │
+│ ┃ cepted: entries it had extracted stay where they are, and nothing is rol ┃ │
+│ ┃ led back                                                                 ┃ │
+│ ┃ 32.3 kB (32256 bytes) in 0 files (0 entries) had been sent before the ca ┃ │
+└─┃ ncel                                                                     ┃─┘
+┌─┃ the source was only read: no path in its container was created, changed  ┃━┓
+│ ┃ or removed                                                               ┃s┃
+│ ┃                                                                          ┃ ┃
+│ ┃ Error: cancelled                                                         ┃ ┃
+│ ┃                                                                          ┃ ┃
+└─┃ ↑↓ PgUp PgDn scroll  Esc close  7–22 of 22                               ┃━┛
+ c┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛n…
+ ↑↓ move  Enter output  c cancel  x clear finished  W… Tab pane  ? keys  q quit

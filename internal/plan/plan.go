@@ -104,6 +104,11 @@ const (
 	// OpUpdateContainer changes a container's limits and restart policy in
 	// place: one request, after the shown values are read again (update.go).
 	OpUpdateContainer
+	// OpCopyFile is the one step of a file copy between two daemons: a
+	// container path of one, streamed into a container of the other. It is
+	// never sent by Execute: ExecuteFileCopy runs it, with two engines
+	// (filecopy.go).
+	OpCopyFile
 )
 
 var opVerbs = map[Op]string{
@@ -113,7 +118,7 @@ var opVerbs = map[Op]string{
 	OpRemoveNetwork: "remove", OpConnect: "connect", OpDisconnect: "disconnect",
 	OpCreateContainer: "create", OpCopyIn: "copy", OpRename: "rename", OpPruneBuildCache: "prune",
 	OpPushImage: "push", OpTagImage: "tag", OpCopyImage: "copy",
-	OpDeleteRemoteTag: "delete", OpUpdateContainer: "update",
+	OpDeleteRemoteTag: "delete", OpUpdateContainer: "update", OpCopyFile: "copy",
 }
 
 func (o Op) String() string { return opVerbs[o] }
@@ -258,6 +263,13 @@ type Plan struct {
 	// by ExecuteCopy, never by Execute (openspec change
 	// copy-image-between-daemons, D6). It holds no engine.
 	ImageCopy *ImageCopySpec
+	// FileCopy marks a copy of one container path between two daemons and
+	// holds what it was confirmed on: both daemons' identities, both
+	// containers, both paths and the source's stat. Such a plan has exactly
+	// one OpCopyFile step and is executed by ExecuteFileCopy, never by
+	// Execute (openspec change copy-file-between-daemons, D10). It holds no
+	// engine.
+	FileCopy *FileCopySpec
 	// RemoteDelete marks the deletion of one remote tag and holds what it
 	// was confirmed on: the repository, the tag, the digest and what the
 	// sibling check found. Such a plan has exactly one OpDeleteRemoteTag
@@ -271,27 +283,38 @@ func (p Plan) Runnable() bool {
 	if len(p.Blockers) != 0 || p.Nothing != "" || len(p.Steps) == 0 {
 		return false
 	}
-	// A copy is exactly one copy step with its specification, and a copy
-	// step is never part of any other plan.
+	// A copy — of an image or of a file — is exactly one copy step with its
+	// specification, and a copy step is never part of any other plan.
 	// A remote delete likewise: one step, its specification, nothing else.
-	copies, deletes := 0, 0
+	copies, files, deletes := 0, 0, 0
 	for _, st := range p.Steps {
 		switch st.Op {
 		case OpCopyImage:
 			copies++
+		case OpCopyFile:
+			files++
 		case OpDeleteRemoteTag:
 			deletes++
 		}
 	}
+	marks := 0
+	for _, set := range []bool{p.ImageCopy != nil, p.FileCopy != nil, p.RemoteDelete != nil} {
+		if set {
+			marks++
+		}
+	}
+	one := len(p.Steps) == 1
 	switch {
-	case p.ImageCopy != nil && p.RemoteDelete != nil:
+	case marks > 1:
 		return false
 	case p.ImageCopy != nil:
-		return copies == 1 && len(p.Steps) == 1
+		return copies == 1 && one
+	case p.FileCopy != nil:
+		return files == 1 && one
 	case p.RemoteDelete != nil:
-		return deletes == 1 && len(p.Steps) == 1
+		return deletes == 1 && one
 	}
-	return copies == 0 && deletes == 0
+	return copies == 0 && files == 0 && deletes == 0
 }
 
 // NotApplicable is returned instead of a Plan when an action makes no sense

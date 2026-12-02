@@ -24,8 +24,8 @@ type readOnlyEngine struct {
 	Engine
 }
 
-// CopyToContainer writes into a container: refused. CopyFromContainer only
-// reads, and passes through.
+// CopyToContainer writes into a container: refused. StatContainerPath (a
+// HEAD) and CopyFromContainer only read, and pass through.
 func (r *readOnlyEngine) CopyToContainer(context.Context, string, string, io.Reader) error {
 	return ErrReadOnly
 }

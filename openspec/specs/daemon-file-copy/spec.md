@@ -1,4 +1,4 @@
-# Spec Delta
+# daemon-file-copy Specification
 
 ## Purpose
 
@@ -7,7 +7,7 @@ daemon of the same session: the action, the destination choice, the typed confir
 streamed archive, the path and link rules, progress, cancellation, the result check, and the
 two-daemon safety rules, with no file on this machine.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: The action is on the highlighted path
 
@@ -39,10 +39,11 @@ completed. Read-only mode SHALL refuse it before any request.
 ### Requirement: The destination is one connected daemon and one of its containers
 
 The action SHALL list every member of the session except the focused source, with its name,
-endpoint, engine name and version; a disconnected member SHALL be listed as unusable with the
-reason and SHALL NOT be chosen. After a daemon is chosen the action SHALL list that daemon's
-containers and the operator SHALL choose one. With no other connected daemon the action SHALL
-refuse and name the picker key that adds one.
+endpoint and Docker version; the highlighted member SHALL also show its engine name and API
+version. A disconnected member SHALL be listed as unusable with the reason and SHALL NOT be
+chosen. After a daemon is chosen the action SHALL list that daemon's containers and the operator
+SHALL choose one. With no other connected daemon the action SHALL refuse and name the picker key
+that adds one.
 
 #### Scenario: One daemon only
 - **WHEN** the session holds only the focused daemon and the operator presses `C`
@@ -54,7 +55,7 @@ refuse and name the picker key that adds one.
 
 #### Scenario: Choosing the destination
 - **WHEN** the operator chooses a connected daemon and a container on it
-- **THEN** the destination path form opens with that container named and no request has been sent
+- **THEN** the destination path form opens with that container named and no archive request has been sent
 
 #### Scenario: The daemon is removed before confirming
 - **WHEN** the chosen daemon is removed from the session while the confirmation is open
@@ -68,9 +69,9 @@ refuse and name the picker key that adds one.
 
 The destination form SHALL start with the source path and SHALL accept only an absolute path in
 the target container. It SHALL refuse the container root, a path whose parent directory does not
-exist, a parent that is not a directory, and a base name containing a control character. Opening
-the form SHALL send no request; submitting it SHALL send no mutation and may read the source's
-stat, the target container, the destination and its parent.
+exist, a parent that is not a directory, and a base name containing a control or invisible
+character. Opening the form SHALL send no request; submitting it SHALL send no mutation and may
+read the source's stat, the target container, the destination and its parent.
 
 #### Scenario: Filled in from the source
 - **WHEN** the source path is `/var/lib/app/state.db`
@@ -102,7 +103,7 @@ The typed confirmation SHALL name the source and target daemons as the operator 
 source and target containers, the source and destination paths, the source's type and size (a
 regular file's size; for a directory its type alone), whether the destination already exists,
 and that files with the same names there are replaced while other files are left alone. Its word
-SHALL be the destination's base name. No other input SHALL send anything.
+SHALL be the destination's base name, as the desk shows it. No other input SHALL send anything.
 
 #### Scenario: A file
 - **WHEN** the confirmation opens for `state.db`, 4.1 MB, to a path that does not exist
@@ -123,6 +124,23 @@ SHALL be the destination's base name. No other input SHALL send anything.
 #### Scenario: `y` is not consent
 - **WHEN** the operator presses `y` or Enter without the word
 - **THEN** nothing is sent and the dialog stays open
+
+### Requirement: An unsecured connection is named before the copy
+
+When either connection is unsecured, the confirmation SHALL warn that the path's contents cross
+it where others on that network can read or alter them, and SHALL say which end.
+
+#### Scenario: An unsecured source
+- **WHEN** the source daemon is reached over an unsecured TCP connection
+- **THEN** the confirmation warns that the source's contents cross it in the clear
+
+#### Scenario: An unsecured target
+- **WHEN** the target daemon is reached over an unsecured TCP connection
+- **THEN** the confirmation warns that the contents written to it cross it in the clear
+
+#### Scenario: Both secured
+- **WHEN** both connections are local sockets or encrypted
+- **THEN** the confirmation has no such warning
 
 ### Requirement: The copy streams the archive directly between the daemons
 
@@ -170,8 +188,9 @@ by a directory.
 
 Every entry SHALL be checked as it streams. An absolute name, a `..` component, a NUL, and a
 name beneath a symlink the same archive wrote SHALL stop the copy. A symlink SHALL be kept as a
-link and never followed. An entry that is not a regular file, a directory, a symlink or a hard
-link inside the copied tree SHALL be dropped and named.
+link and never followed. A hard link SHALL be kept only when it names a regular file this stream
+has already written; any other entry that is not a regular file, a directory or a symlink SHALL
+be dropped and named.
 
 #### Scenario: A traversal-shaped name
 - **WHEN** an entry is named `../../etc/passwd`
@@ -189,13 +208,62 @@ link inside the copied tree SHALL be dropped and named.
 - **WHEN** the source tree holds a character device or a FIFO
 - **THEN** it is not recreated, and the job lists it as dropped
 
-#### Scenario: A hard link outside the tree
-- **WHEN** a hard link names a path that is not an entry of the copied tree
+#### Scenario: A hard link not to a file already written
+- **WHEN** a hard link names a path that is not a regular file this stream already wrote
 - **THEN** the link is dropped, the job names it, and the target entry that holds the data remains
 
 #### Scenario: A link to a file outside the tree
 - **WHEN** the source holds a symlink pointing at `/etc/passwd`
 - **THEN** the link arrives as a link, and its target's contents are not read
+
+### Requirement: The archive's shape is checked before an entry is written
+
+The desk SHALL refuse an entry whose parent directory this stream has not written as a directory,
+a name this stream has already written, a sparse entry, and a name or link target longer than a
+path. It SHALL write nothing of the offending entry and SHALL stop the copy.
+
+#### Scenario: A child before its directory
+- **WHEN** an entry `css/site.css` arrives before the archive has written `css` as a directory
+- **THEN** the copy stops and nothing is written beneath the missing directory
+
+#### Scenario: A name written twice
+- **WHEN** the archive names `a.css` a second time
+- **THEN** the copy stops and the second entry is not written
+
+#### Scenario: A sparse entry
+- **WHEN** an entry declares a terabyte of sparse content in a few kilobytes
+- **THEN** the copy stops before its header is written and nothing of it reaches the target
+
+#### Scenario: A name longer than a path
+- **WHEN** an entry's name or link target is longer than 4096 bytes
+- **THEN** the copy stops and the job quotes a bounded part of the name
+
+### Requirement: The archive must carry what was confirmed
+
+Before writing the first entry, the desk SHALL check that it is the source path that was
+confirmed: a regular file of the confirmed size, a directory, or a symlink to the confirmed
+target. An archive that starts with anything else SHALL write no entry to the target and SHALL
+stop the copy. A second top-level entry SHALL stop the copy.
+
+#### Scenario: A symlink for a file
+- **WHEN** a regular file was confirmed and the archive starts with a symlink
+- **THEN** nothing is written to the target and the job names the entry
+
+#### Scenario: A larger file
+- **WHEN** a file of 4100 bytes was confirmed and the archive starts with a 9000-byte file
+- **THEN** nothing is written to the target and the job names the size
+
+#### Scenario: A directory for a file
+- **WHEN** a file was confirmed and the archive starts with a directory
+- **THEN** nothing is written to the target and the job names the type
+
+#### Scenario: Another link target
+- **WHEN** a symlink to `a.conf` was confirmed and the archive starts with a link to `/etc/passwd`
+- **THEN** nothing is written to the target and the job names both targets
+
+#### Scenario: A second top-level entry
+- **WHEN** the confirmed file's entry is followed by another entry at the top level
+- **THEN** the copy stops and the job names the second entry
 
 ### Requirement: A source that changed is refused before the stream
 
@@ -219,6 +287,32 @@ actually streamed rather than what the confirmation showed.
 #### Scenario: A directory's contents changed
 - **WHEN** a file was added inside the source directory after the confirmation
 - **THEN** the copy proceeds, and the job reports the entries and bytes it actually sent
+
+### Requirement: The destination is checked again before the stream
+
+Immediately before the stream the desk SHALL stat the destination and its parent again. If the
+destination appeared, disappeared, or changed type since the confirmation, or the parent is gone
+or is no longer a directory, nothing SHALL be sent.
+
+#### Scenario: A path appeared
+- **WHEN** the destination did not exist at the confirmation and a file is there before the stream
+- **THEN** nothing is streamed and the job says the target changed
+
+#### Scenario: A path disappeared
+- **WHEN** the destination existed at the confirmation and is gone before the stream
+- **THEN** nothing is streamed and the job says the target changed
+
+#### Scenario: A type changed
+- **WHEN** the destination was a file at the confirmation and is a directory before the stream
+- **THEN** nothing is streamed and the job names both types
+
+#### Scenario: The parent disappeared
+- **WHEN** the destination's parent no longer exists before the stream
+- **THEN** nothing is streamed and the job says the target changed
+
+#### Scenario: The parent became a link
+- **WHEN** the destination's parent was a directory at the confirmation and is a symlink before the stream
+- **THEN** nothing is streamed, nothing is written through the link, and the job says the target changed
 
 ### Requirement: The job reports progress, cancellation and failure honestly
 
@@ -246,6 +340,24 @@ finished unless the PUT returned successfully.
 #### Scenario: The target disconnects
 - **WHEN** the target daemon becomes unreachable during the copy
 - **THEN** the job fails naming the target and saying what may have been written
+
+### Requirement: Dropped entries are counted and named
+
+The job SHALL name each dropped entry up to a fixed number and SHALL report how many were
+dropped in total, including those it did not name. It SHALL NOT report the number named as the
+total.
+
+#### Scenario: A few drops
+- **WHEN** the archive holds two FIFOs and a hard link outside the tree
+- **THEN** the job names all three and reports three dropped
+
+#### Scenario: More than the bound
+- **WHEN** the archive holds 600 devices or FIFOs
+- **THEN** the job names a bounded number of them and still reports 600 dropped, with the count of those not named
+
+#### Scenario: No drops
+- **WHEN** every entry is a regular file, a directory, a symlink or a kept hard link
+- **THEN** the job says nothing was dropped
 
 ### Requirement: The result is stat-ed on the target
 

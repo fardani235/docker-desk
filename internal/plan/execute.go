@@ -25,6 +25,9 @@ import (
 func Execute(ctx context.Context, eng engine.Engine, p Plan, run *jobs.Run) error {
 	// An image copy acts on two daemons; this function has one. Refused
 	// before anything else, so that nothing at all is sent.
+	if p.FileCopy != nil || hasFileCopyStep(p) {
+		return errors.New("internal error: a file copy runs between two daemons (plan.ExecuteFileCopy), not on one; nothing was sent")
+	}
 	if p.ImageCopy != nil || hasCopyStep(p) {
 		return errors.New("internal error: an image copy runs between two daemons (plan.ExecuteCopy), not on one; nothing was sent")
 	}
@@ -264,6 +267,9 @@ func describe(st Step) string {
 		return fmt.Sprintf("tag image %s as %s", shortID(st.ID), st.Name)
 	case OpCopyImage:
 		return fmt.Sprintf("copy image %s to another daemon", st.Name)
+	case OpCopyFile:
+		// The container and the path only: never a byte of what is copied.
+		return fmt.Sprintf("copy a path from another daemon to %s:%s", st.Name, st.Detail)
 	case OpDeleteRemoteTag:
 		return fmt.Sprintf("delete remote tag %s", st.Name)
 	case OpConnect:
@@ -560,6 +566,16 @@ func humanBytes(n int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "kMGTPE"[exp])
+}
+
+// hasFileCopyStep reports whether any step is a file copy between daemons.
+func hasFileCopyStep(p Plan) bool {
+	for _, st := range p.Steps {
+		if st.Op == OpCopyFile {
+			return true
+		}
+	}
+	return false
 }
 
 // hasCopyStep reports whether any step is an image copy.

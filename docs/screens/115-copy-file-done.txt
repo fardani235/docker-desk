@@ -1,0 +1,46 @@
+ Docker Desk  unix:///tmp/ddfake3590988181/d.sock  ctx default  Engine 29.0.0-fake  on sandbox  ● connected
+ Daemons [◆1 /tmp/ddfake…181/d.sock ●] │  2 staging ●                                                                                       M picker  < > focus
+┌─ 1 Kinds ────────┐┌─ 2 Containers (1 of 13) ─────────────────────────────────────────── filter: shop-web ─┐┌─ 4 Events ───────────────────────────── ● live ─┐
+│▸ Containers    13││  NAME          IMAGE       STATE              CPU       MEM  STATUS        PORTS      ││  08:22:19 ctr archive-path shop-web-1           │
+│  Images        16││▸ shop-web-1    nginx:1.27  ● running   114.6% ▆██    522MiB  Up 3 hours    8080→80/t… ││                                                 │
+│  Volumes        7││                                                                                       ││                                                 │
+│  Networks       7││                                                                                       ││                                                 │
+│  Compose        2││                                                                                       ││                                                 │
+│                  ││                                                                                       ││                                                 │
+│  ● 7 running     ││                ┏━ ◆ Job #1 output ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                    │
+│  ‖ 1 paused      ││                ┃                                                                                    ┃                                    │
+│  ○ 5 stopped     ││                ┃ ✓ succeeded   copy file between daemons /srv/data/cache on stage-web               ┃                                    │
+│                  ││                ┃ started 08:22:19 · ran 2ms                                                         ┃                                    │
+│                  ││                ┃ on daemon unix:///tmp/ddfake3880044427/d.sock                                      ┃                                    │
+│                  ││                ┃ from daemon unix:///tmp/ddfake3590988181/d.sock                                    ┃                                    │
+│                  ││                ┃                                                                                    ┃                                    │
+│                  ││                ┃ from shop-web-1:/var/cache/nginx/client_temp (container f948ec4de9e4) on /tmp/ddfa ┃                                    │
+│                  │└────────────────┃ ke3590988181/d.sock (unix:///tmp/ddfake3590988181/d.sock)                          ┃                                    │
+│                  │┌─ 3 Details: sho┃ to   stage-web:/srv/data/cache (container 0282d592f804) on staging (unix:///tmp/dd ┃                                    │
+│                  ││Name     shop-we┃ fake3880044427/d.sock)                                                             ┃                                    │
+│                  ││ID       f948ec4┃ the source is a directory, with everything beneath it, by its daemon's stat        ┃                                    │
+│                  ││Image    nginx:1┃ streaming: GET /containers/…/archive on the source → PUT /containers/…/archive on  ┃                                    │
+│                  ││State    ● runni┃ the target                                                                         ┃                                    │
+│                  ││Compose  shop / ┃ the target's upload ended: 15 B (15 bytes) in 1 file, 1 directory (2 entries) were ┃                                    │
+│                  ││Started  2026-12┃  sent                                                                              ┃                                    │
+│                  ││Command  nginx -┃ ✓ copy done: 15 B (15 bytes) in 1 file, 1 directory (2 entries)                    ┃                                    │
+│                  ││Restart  no (res┃   checked on the target: stage-web:/srv/data/cache is a directory. 1 file, 1 direc ┃                                    │
+│                  ││Runtime  tty=fal┃ tory (2 entries) were sent into it; a byte-by-byte match is not claimed            ┃                                    │
+│                  ││Created  2026-12┃   source shop-web-1:/var/cache/nginx/client_temp on /tmp/ddfake3590988181/d.sock ( ┃                                    │
+│                  ││                ┃ unix:///tmp/ddfake3590988181/d.sock)                                               ┃                                    │
+│                  ││Ports           ┃   target stage-web:/srv/data/cache on staging (unix:///tmp/ddfake3880044427/d.sock ┃                                    │
+│                  ││  0.0.0.0:8080 →┃ )                                                                                  ┃────────────────────────────────────┘
+│                  ││                ┃ the source was only read: no path in its container was created, changed or removed ┃━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1 done ━┓
+│                  ││Networks        ┃                                                                                    ┃ between daemons /srv/data/cach… 2ms┃
+│                  ││  shop_default  ┃ ↑↓ PgUp PgDn scroll  Esc close                                                     ┃                                    ┃
+│                  ││                ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                    ┃
+│                  ││Mounts                                                                                 │┃                                                 ┃
+│                  ││  none                                                                                 │┃                                                 ┃
+│                  ││                                                                                       │┃                                                 ┃
+│                  ││                                                                                       │┃                                                 ┃
+│                  ││                                                                                       │┃                                                 ┃
+│                  ││                                                                                       │┃                                                 ┃
+│                  ││                                                                                       │┃                                                 ┃
+└──────────────────┘└───────────────────────────────────────────────────────────────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ✓ copy file between daemons /srv/data/cache on stage-web on staging from /tmp/ddfake3590988181/d.sock
+ ↑↓ move  Enter output  c cancel  x clear finished  W save output                                                                      Tab pane  ? keys  q quit

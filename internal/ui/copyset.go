@@ -385,11 +385,11 @@ func runCopySet(ctx context.Context, r *jobs.Run, eng copySetEngine, j copySetJo
 			total.Dirs += tree.Dirs
 			total.Links += tree.Links
 			total.Bytes += tree.Bytes
-			skipped += len(tree.Skipped)
+			skipped += tree.Dropped
 			r.Logf("copied %s to %s — %s, %s", shown, esc(dest), humanBytes(tree.Bytes), copyWords(tree))
 			for k, s := range tree.Skipped {
 				if k == copySkippedShown {
-					r.Logf("skipped %d more of %s, not listed: each %s", len(tree.Skipped)-k, shown, "is not a regular file, directory or symlink")
+					r.Logf("skipped %d more of %s, not listed: each %s", tree.Dropped-k, shown, "is not a regular file, directory or symlink")
 					break
 				}
 				r.Logf("skipped %s", copyVisible(s))

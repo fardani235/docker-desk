@@ -89,43 +89,14 @@ func (m *Model) openCopyImage(r row) tea.Cmd {
 	if m.kind != KindImages || r.imageID == "" || m.cur == nil {
 		return nil
 	}
-	var items []pickItem
-	usable := 0
-	for _, mem := range m.sess.Members() {
-		if mem == m.cur {
-			continue
-		}
-		ep := mem.Endpoint().Host
-		it := pickItem{id: mem.Key(), label: escape.Name(mem.Name()) + "  " + escape.Name(ep), tone: toneNormal}
-		it.more = []string{escape.Name(mem.Name()) + " — " + escape.Name(ep) + " (context " + escape.Name(mem.Endpoint().Context) + ")" + linkWords(mem)}
-		if why := usableTarget(mem); why != "" {
-			it.disabled, it.reason, it.detail, it.tone = true, escape.Name(why), "unusable", toneDim
-			it.more = append(it.more, "cannot be chosen — "+it.reason)
-		} else {
-			usable++
-			info := mem.Info()
-			it.detail = "Docker " + escape.Name(info.ServerVersion)
-			it.more = append(it.more, "engine "+escape.Name(info.Name)+", Docker "+escape.Name(info.ServerVersion)+", API "+escape.Name(info.APIVersion))
-		}
-		items = append(items, it)
-	}
+	items, usable := m.copyTargets()
 	if usable == 0 {
-		why := "this session has only this daemon"
-		if len(items) > 0 {
-			why = "no other daemon of this session is connected"
-		}
-		m.setStatus(toneWarn, "Copying an image needs a second connected daemon: "+why+". "+keyDaemons+" opens the picker to add one. Nothing was sent.")
+		m.setStatus(toneWarn, noCopyTarget("Copying an image", len(items)))
 		return nil
 	}
 	name, short := r.name, escID(r.imageID)
 	imageID, imageRef, gen := r.imageID, r.imageRef, m.gen
-	sel := 0
-	for i, it := range items {
-		if !it.disabled {
-			sel = i
-			break
-		}
-	}
+	sel := firstUsable(items)
 	m.dlg = &dialog{kind: dlgPicker, openedAt: time.Now(),
 		pickTitle: "Copy image to another daemon",
 		pickNote:  "Copy " + name + " (" + short + ") from this daemon to:",
@@ -213,19 +184,19 @@ func (m *Model) prepareCopyImage(imageID, imageRef, targetKey string) tea.Cmd {
 // copyProblem is why a copy plan cannot run now, though it could when its
 // dialog was built: the session has changed under it. "" when it can.
 func (m *Model) copyProblem(p plan.Plan) string {
-	c := p.ImageCopy
-	if c == nil {
+	from, to, ok := copyEnds(p) // an image copy, or a file copy
+	if !ok {
 		return ""
 	}
-	target := escape.Name(c.Target.Name)
-	src, dst := m.memberByKey(c.Source.Key), m.memberByKey(c.Target.Key)
+	target := escape.Name(to.Name)
+	src, dst := m.memberByKey(from.Key), m.memberByKey(to.Key)
 	switch {
 	case m.readOnly:
 		return "Read-only mode: a copy writes to the target daemon. Nothing was sent."
 	case dst == nil:
-		return "The target is gone: " + target + " (" + escape.Name(c.Target.Endpoint) + ") is no longer in this session. Nothing was sent."
+		return "The target is gone: " + target + " (" + escape.Name(to.Endpoint) + ") is no longer in this session. Nothing was sent."
 	case src == nil || src != m.cur || m.eng == nil:
-		return "The source is gone: " + escape.Name(c.Source.Name) + " is no longer the focused daemon of this session. Nothing was sent."
+		return "The source is gone: " + escape.Name(from.Name) + " is no longer the focused daemon of this session. Nothing was sent."
 	case src == dst:
 		return "A copy needs two different daemons. Nothing was sent."
 	}

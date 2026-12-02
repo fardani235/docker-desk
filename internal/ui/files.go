@@ -585,7 +585,7 @@ func (m *Model) onFilesKey(k tea.KeyMsg) tea.Cmd {
 		fs.order = fs.order.Next()
 	case "w":
 		m.exportFiles()
-	case "o", "i":
+	case "o", "i", "C":
 		m.onFilesCopyKey(key, here)
 	case "r":
 		if fs.kind == KindContainers && !fs.chgBusy {
@@ -752,7 +752,7 @@ func (m *Model) filesHints() []string {
 			pairs = append(pairs, "Space", "mark", "o", "copy out")
 		}
 		if !m.readOnly {
-			pairs = append(pairs, "i", "copy in")
+			pairs = append(pairs, "i", "copy in", "C", "copy to daemon")
 		}
 	}
 	if fs.filter != "" {

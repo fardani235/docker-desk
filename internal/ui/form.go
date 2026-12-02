@@ -141,11 +141,12 @@ func (m *Model) onFormKey(k tea.KeyMsg) tea.Cmd {
 		m.closeDialog()
 		return nil
 	case "enter":
-		if (d.form == formCreate || d.form == formShell || d.form == formEdit) && !m.armed() {
+		if (d.form == formCreate || d.form == formShell || d.form == formEdit || d.form == formCopyRemote) && !m.armed() {
 			// The form has not been on screen long enough to be read: an
 			// Enter typed ahead of it was meant for something else. The
 			// create form is a whole configuration to confirm, the shell's
-			// command and the edit form's values are pre-filled; in pull,
+			// command, the edit form's values and the cross-daemon copy's
+			// destination are pre-filled; in pull,
 			// volume and network the
 			// operator types the whole value into the form itself (C5).
 			return nil
@@ -288,7 +289,7 @@ func (m *Model) openCreateForm() tea.Cmd {
 // placeFieldError puts focus on the field, and entry, a refused value is in.
 func (d *dialog) placeFieldError(err error) {
 	d.formErr = err.Error()
-	if d.form == formCopyIn {
+	if d.form == formCopyIn || d.form == formCopyRemote {
 		d.formErr = capitalise(err.Error()) + "."
 		return
 	}

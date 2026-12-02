@@ -77,9 +77,9 @@ func escInput(view string) string {
 // typedWord is the word a typed confirmation asks for, as it is shown —
 // and it is compared as it is shown: what the operator has to type is what
 // the dialog lets them read. Every word a plan sets is a fixed verb or a
-// tag the plan has checked, so this is the word itself; were one ever to
-// carry a character that cannot be drawn, the dialog would ask for its
-// escaped form rather than for something that cannot be read or typed.
+// tag the plan has checked, so this is the word itself; a path's base name
+// is the one word that can carry a backslash, and the dialog shows that
+// escaped and asks for what it shows.
 func typedWord(p plan.Plan) string { return escape.Name(p.Word) }
 
 // textJob is a job whose error is text by the time the job holds it. A job

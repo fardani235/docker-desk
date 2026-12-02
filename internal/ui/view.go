@@ -925,6 +925,11 @@ func (m *Model) helpLines(w int) []string {
 	} else {
 		row("i", "a container: copy a local path in to the highlighted path (asks first)")
 	}
+	if m.readOnly {
+		row("C", "a container: copy the highlighted path to another daemon — refused in read-only mode")
+	} else {
+		row("C", "a container: copy the highlighted path to a container on another daemon (asks first)")
+	}
 	row("c", "cancel the archive read in progress: nothing is kept")
 	row("Esc", "clear the filter; again, close: the desk is as it was")
 	row("in a file", "↑ ↓ PgUp PgDn g G scroll, w wraps, W saves the text, c cancels, Esc or q closes")
@@ -952,6 +957,17 @@ func (m *Model) helpLines(w int) []string {
 		"  marked paths with the same name, or one inside another, are refused first.",
 		"  A path that fails removes what it wrote and the rest are still copied; a",
 		"  cancel removes the path in flight and keeps the ones already copied.",
+		"  C copies the highlighted path — one path, never the marked set — between",
+		"  two containers on two daemons: it asks for another connected daemon, a",
+		"  container on it and the destination path, then for the destination's name,",
+		"  typed. One job streams the source's archive into the target (GET on one,",
+		"  PUT on the other) through this desk's memory: no file here, no registry, no",
+		"  helper container. The path named is the destination itself; same-named",
+		"  files there are replaced, the others left alone. Set-id bits, ownership and",
+		"  extended attributes are not sent; devices, FIFOs, sockets and hard links",
+		"  out of the path are dropped and named. The source is only read, and read",
+		"  again just before the stream. A cancel or a failure leaves on the target",
+		"  what it had already accepted: nothing is rolled back.",
 		"  Enter on a regular file of a container reads that one path (one GET of the",
 		"  container's archive, allowed in read-only mode) from its filesystem as it",
 		"  is now. At most 1 MiB, 10,000 lines and 2 KiB a line are kept, and every",

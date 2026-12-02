@@ -70,6 +70,15 @@ type Engine interface {
 	// GET: nothing in the container changes. The caller reads the stream
 	// and must close it. A path that does not exist is KindNotFound.
 	CopyFromContainer(ctx context.Context, id, path string) (Archive, error)
+	// StatContainerPath is the daemon's stat of one path in the container
+	// (HEAD /containers/{id}/archive, what `docker cp` asks before an
+	// upload). It is a read: no body is sent and nothing in the container
+	// changes. The last component is not followed: a symlink is reported as
+	// a symlink, with its target. A path that does not exist is
+	// KindNotFound — and so is a container that does not: a HEAD has no
+	// message to tell the two apart, so a caller that must know inspects
+	// the container.
+	StatContainerPath(ctx context.Context, id, path string) (PathStat, error)
 
 	// ---- mutations ------------------------------------------------------
 	// CopyToContainer extracts content, a tar whose entries are rooted at

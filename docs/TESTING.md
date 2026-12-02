@@ -2146,6 +2146,163 @@ RUN_SECTION_PLACEHOLDER
 - That garbage collection later removes the layers: the desk says it does not know, and
   nothing was collected here.
 
+## Round thirty-five: copying a path between daemons
+
+OpenSpec change `copy-file-between-daemons`. What had to be shown: one path of a container on
+one daemon streamed into a container on another, with one archive `GET`, one archive `PUT`, no
+file on this machine and no other mutation; an archive from another daemon held to the desk's
+rules entry by entry; a typed confirmation naming both ends; a source and a target that are
+checked again before the stream; a result that is stat-ed and not over-claimed; and both
+daemons held for the job. Every row below names the test that asserts it.
+
+### The engine read (`internal/engine/copy_test.go`, `readonly_test.go`)
+
+| Test | What it shows |
+| --- | --- |
+| `TestStatContainerPath` | `HEAD /containers/{id}/archive`: a file's name, size and mode, a directory, a symlink reported as a link with its target (the last component is not followed), a FIFO; a missing path and a missing container are both not-found; six `HEAD`s, no mutation; the same through the read-only engine |
+| `TestReadOnlyCoversEveryMutation` | `StatContainerPath` is a read: the count of mutating methods is unchanged at 26 |
+
+### The rewriter (`internal/transfer/rebase_test.go`)
+
+| Test | What it shows |
+| --- | --- |
+| `TestRebaseRenamesTheTopEntry` | one file under the new name; a tree `data/…` arriving as `srv/…` with no nested `data/`, modes, a link pointing out of the tree and a relative one kept as they are; a directory called like the top entry inside it; the counts |
+| `TestRebaseDropsWhatIsNotContent` | set-uid, set-gid and sticky bits, uid and gid, user names and a `security.capability` record do not cross |
+| `TestRebaseRefusesHostileNames` | seventeen archives, each stopped at the entry at fault with nothing after it written and the archive left unterminated: a traversal (also at the top), an absolute name (also beneath the top), a NUL (name and link target), a second top-level entry, a name that only starts like the top, an entry with no name, a child first, an entry beneath a written symlink (also deep, also the top itself), a parent that was not sent, a parent that is a file, a name twice, the top twice |
+| `TestRebaseRefusesANULItself` | the rewriter's own NUL check, which the tar reader's refusal would otherwise hide |
+| `TestRebaseDropsSpecialFilesAndNamesThem` | a FIFO, a character and a block device dropped and named, a name with an escape sequence named escaped; a source that is itself a FIFO, and an empty archive, send nothing and say so |
+| `TestRebaseHardLinks` | a hard link to a file already sent is kept with its target renamed; one outside the tree, absolute, climbing, to a file not yet sent, to a directory and to another hard link are each dropped and named; the file that holds the data arrives |
+| `TestRebaseRefusesBadRoots` | a root that is empty, `/`, `.`, `..`, has a slash or a NUL: refused with nothing written |
+| `TestRebaseBoundsTheNamedDrops` | 552 dropped entries: 512 named, 552 counted in `Tree.Dropped`; the list does not stand in for the total |
+| `TestRebaseRefusesSparseEntries` | a 1 TiB sparse entry in a few kilobytes: refused before its header is written, nothing of it passed on |
+| `TestRebaseBoundsNames` | a 900 kB name, dropped name, link target and hard-link target: refused, with an error and dropped lines of under 2 kB; a 1000-byte name passed on whole and quoted clipped, with its length |
+| `TestRebaseTopPinsTheFirstEntry` | ten archives whose first entry is not what was confirmed — a link, a directory, a larger or smaller file, a FIFO, a hard link, another link target — each refused with nothing written; what was confirmed passes; a second entry after a confirmed file is refused |
+| `TestRebaseStreams` | the input blocks after the first file: the directory and that file, whole, are already out, and the call has not returned (task 2.2) |
+| `TestRebaseStopsWhenCancelled` | a cancel inside a large file: the tree counts what passed, the dropped entry is named, the last progress report agrees, no later entry is written; already cancelled writes nothing |
+| `TestRebaseStopsOnABrokenStream` | the source breaks inside a file (the entry is named, the error kept); a truncated archive; a writer that has gone away |
+
+### The plan and the executor (`internal/plan/filecopy_test.go`)
+
+| Test | What it shows |
+| --- | --- |
+| `TestCopyFileBetweenPlan` | a file to a new path: typed, the word is the destination's base name, one `OpCopyFile` step, the specification, the job's title and target, fourteen sentences of the effects; over an existing file ("it is replaced"); a renamed destination and cleaned paths |
+| `TestCopyFileBetweenPlanDirectory` | a directory: its type alone, no size and no count; onto an existing directory, the merge rule |
+| `TestCopyFileBetweenPlanSymlink` | the target named, escaped; "sent as a link" |
+| `TestCopyFileBetweenPlanInsecureLinks` | one warning per unsecured end, naming which way the contents go |
+| `TestCopyFileBetweenPlanRefusals` | thirteen requests that are not plans: the root, relative paths, a NUL, a stat for another name, a FIFO, a device, a socket, a negative size, container IDs that are not IDs |
+| `TestCopyFileBetweenBlockers` | one test per blocker (task 3.2): the same daemon, a container that is gone, one that cannot be read, a missing, unreadable, file or symlink parent, an unreadable destination, a file onto a directory, a directory onto a file and onto a symlink, a name with a control character and one with an invisible one — each not runnable, each refused again by the plan's own check |
+| `TestTypeableAndDestCheck` | which names can be typed; the form's check of the path |
+| `TestExecuteRefusesAFileCopyPlan` | `Execute` names the two-daemon path and sends nothing, on either engine; `ExecuteCopy` does not take it; a stray step, a plan marked twice and a step without its specification are not runnable |
+| `TestExecuteFileCopyRefusesAMalformedPlan` | twenty-five malformed plans and three wrong engine pairs: refused with nothing sent |
+| `TestExecuteFileCopyReadOnly` | either engine read-only: no request to either daemon |
+| `TestExecuteFileCopyAFile` | the bytes and mode on the target, a file and not a directory holding it, a neighbour untouched, the log's lines, the job on both daemons, no contents in the log, the source untouched; again over an existing file |
+| `TestExecuteFileCopyADirectoryMerges` | the target's tree exactly: same-named file replaced, another left, the link a link, the FIFO dropped and named, the target's own `/etc/passwd` its own; "a byte-by-byte match is not claimed" |
+| `TestExecuteFileCopyRenamesTheTopEntry` | `assets` to `/srv/data/site`: the upload's entries are `site/…`, nothing nested |
+| `TestExecuteFileCopyASymlink` | a link arrives as a link; its target was not read |
+| `TestExecuteFileCopySourceChanged` | another size, gone, a file that became a directory, a directory that became a file, a link's new target: nothing streamed, no archive request on either side, the target unchanged |
+| `TestExecuteFileCopyADirectoryThatGrew` | a file added after the confirmation: the copy proceeds and reports what it sent |
+| `TestExecuteFileCopyTargetChangedFromTheDialog` | something appeared at the destination, it became a link or a directory, its container went, **its parent became a link**: nothing streamed, what appeared is not replaced, nothing went through the link |
+| `TestExecuteFileCopyTargetRefuses` | the daemon's message, escaped; the target named; how far the stream had got; no file; no success claimed |
+| `TestExecuteFileCopyATypeThatCannotReplace` | blocked by the plan; and when neither read saw it, the daemon's own refusal, with `noOverwriteDirNonDir=true` and no `copyUIDGID` in the query |
+| `TestExecuteFileCopyResultCheck` | after a successful upload: nothing there, a symlink, a device, a file where a directory was sent, another size, another link, an unreadable target — each a failure with no `✓` |
+| `TestExecuteFileCopyCancel` | cancelled mid-stream: the note, how much was sent, one `GET` and one `PUT`, the target's request ended with an error, no whole file, the source untouched |
+| `TestExecuteFileCopyTargetDisconnects` | the target stops mid-upload: the job names the target and says what was written is not known |
+| `TestExecuteFileCopyHostileArchive` | a source daemon that sends a traversal, an absolute name, another top entry, an entry beneath its own link, an unlisted parent, another path's name, an escape sequence, a file larger or smaller than the confirmed one, a link or a file where a file or a tree was confirmed, another link target, a second entry after a file: the job fails naming the source and the entry, the target is unchanged, nothing hostile reached it |
+| `TestExecuteFileCopyDoesNotReplaceWithWhatWasNotConfirmed` | over an existing file, a source that sends a symlink, a larger file or a sparse entry of the right declared size: the target's file is the one it had, and its upload received no entry at all |
+| `TestCappedReader` | the cap on what is read from the source for a one-file copy |
+| `TestExecuteFileCopyHardLinksAndDrops` | an inside link kept, an outside one, a FIFO and a device dropped and listed by name; the set-uid bit gone |
+| `TestExecuteFileCopyCountsEveryDrop` | 600 FIFOs: 200 named in the log, 400 counted as not listed, and the total reported as 600, not the 512 the list holds |
+| `TestExecuteFileCopySourceFailsMidStream` | the source breaks: named, the target's request closed with an error |
+| `TestExecuteFileCopyEscapesNames` | escape sequences in both containers' names and both paths: none in the plan's text, the log or the error |
+| `TestExecuteFileCopyProgress` | a file has a fraction below one while it streams; a directory has none |
+| `TestExecuteFileCopyLeavesNoFileWhenItDoesNotComplete` | refused, broken and cancelled: `HOME`, `TMPDIR` and the working directory are as they were |
+| `TestExecuteFileCopyRequestSet` | task 3.5, for a file and a directory: the source receives exactly `HEAD`, `GET`; the target exactly `HEAD` (the parent), `HEAD` (the destination), `PUT`, `HEAD`; one mutation in all; no file here |
+| `TestRealDaemonFileCopyReadOnly` | opt-in, read-only: a real daemon's archive passes the rewriter (see below) |
+
+### The UI (`internal/ui/filecopy_test.go`)
+
+| Test | What it shows |
+| --- | --- |
+| `TestCopyFileKeyOpensTheChooserAndSendsNothing` | `C` opens the chooser with no request to either daemon; a disconnected member is listed with its reason and Enter does nothing on it; Esc returns to the tree as it was |
+| `TestCopyFileKeyRefusals` | three marks, a deleted path, the root, an image: one sentence each, no dialog, no request |
+| `TestCopyFileNeedsASecondConnectedDaemon` | one daemon, and a second that is down: refused, naming the picker key |
+| `TestCopyFileReadOnly` | no chooser, no request to either daemon, the footer without the key, the help saying so; a plan that reaches the model another way is not run |
+| `TestCopyFileChoosingTheDestination` | choosing the daemon sends one `GET /containers/json` there and nothing to the source; the container chooser names the daemon its rows are on; the form is filled with the source path and has sent no archive request |
+| `TestCopyFileFormRefusals` | relative, empty, the root (twice), an invisible character: refused with no request; a missing parent and a parent that is a file: refused from the target's answers, with no mutation; then the corrected path's four reads, exactly |
+| `TestCopyFileGoneBeforeTheConfirmation` | the container removed after it was chosen (blocked, no way on); the source path gone (the form says so); the target unreadable (blocked, its message escaped) |
+| `TestCopyFileSessionChangesUnderTheDialogs` | the target removed under the confirmation, disconnected under it, removed under the form; a focus change drops the dialog |
+| `TestCopyFileConfirmationNamesBothEnds` | both daemons through the identity lines, both containers with short IDs, both paths, a file's size, "nothing yet: it is created"; a directory with the merge rule and no size or count; a symlink with its target |
+| `TestCopyFileConfirmationIsTyped` | Enter alone, `y`, the source's name: nothing sent; the destination's name starts the job |
+| `TestCopyFileConfirmationMustBeReadFirst` | the word typed ahead of the dialog is ignored |
+| `TestCopyFileConfirmationFitsTheMinimumTerminal`, `…FitsLongEndpoints` | at 80×24, 100×30 and 140×40, with the longest socket path there is: the prompt and keys on screen, both endpoints in full, the copy completes |
+| `TestCopyFileJobCopiesThePath` | the file on the target, the source's whole tree unchanged, one `GET`, one `PUT`, one mutation, the job named with both daemons in the pane and in its output |
+| `TestCopyFileJobMergesADirectory` | replaced, left alone, a link a link, nothing nested |
+| `TestCopyFileJobCancelAndHeldDaemons` | neither daemon can be removed while it runs (the refusal names the job), a third is not held, focus moves and the copy goes on, a cancel closes both streams and leaves no whole file, then the target can leave |
+| `TestCopyFileNotStartedOnADaemonBeingRemoved` | no job that runs |
+| `TestCopyFileFailureIsAnnouncedWithBothDaemons` | the status line names both; no escape sequence on screen |
+| `TestCopyFileIsDocumented` | the footer on a container and not on an image, the help's row and paragraph, the README's key row and section |
+
+### The real binary (`internal/e2e/filecopy_test.go`)
+
+| Test | What it shows |
+| --- | --- |
+| `TestCopyFileBetweenDaemons` | `C`, the daemon chooser, the container chooser, the form, the typed confirmation, the job: a directory arrives under a new name; one archive `GET` and no mutation on the source; one archive `PUT` and no other mutation on the target; no registry request, no container created; `HOME` and `TMPDIR` empty; captures `111`–`115` |
+| `TestCopyFileRefusedExistsAndCancelled` | at 80×24: the form's refusals with no request, the "already a file: it is replaced" echo, both daemons held, a cancel that leaves the target's file as it was; captures `116`–`118`, each inside the terminal |
+| `TestCopyFileReadOnly` | `--read-only`: no chooser, the key not in the footer, no archive request and no mutation |
+
+### The spec's scenarios (task 7.2)
+
+Every scenario of `daemon-file-copy` has a test above. The requirement-by-requirement walk:
+
+| Requirement | Test(s) |
+| --- | --- |
+| The action is on the highlighted path | `TestCopyFileKeyOpensTheChooserAndSendsNothing`, `TestCopyFileKeyRefusals`, `TestCopyFileReadOnly` |
+| The destination is one connected daemon and one of its containers | `TestCopyFileChoosingTheDestination`, `TestCopyFileNeedsASecondConnectedDaemon`, `TestCopyFileGoneBeforeTheConfirmation`, `TestCopyFileSessionChangesUnderTheDialogs` |
+| The destination path is absolute and its parent exists | `TestCopyFileFormRefusals`, `TestTypeableAndDestCheck` |
+| The confirmation names both ends and the exact effect | `TestCopyFileConfirmationNamesBothEnds`, `TestCopyFileConfirmationIsTyped`, `TestCopyFileConfirmationMustBeReadFirst`, `TestCopyFileConfirmationFitsTheMinimumTerminal`, `TestCopyFileConfirmationFitsLongEndpoints` |
+| An unsecured connection is named before the copy | `TestCopyFileBetweenPlanInsecureLinks` |
+| The copy streams the archive directly between the daemons | `TestExecuteFileCopyRequestSet`, `TestExecuteFileCopyAFile`, `TestExecuteFileCopyADirectoryMerges` |
+| The destination is the exact path named, and the copy merges | `TestExecuteFileCopyAFile`, `TestExecuteFileCopyADirectoryMerges`, `TestExecuteFileCopyRenamesTheTopEntry`, `TestExecuteFileCopyATypeThatCannotReplace` |
+| Archive entries cannot escape the destination | `TestRebaseRefusesHostileNames`, `TestRebaseHardLinks`, `TestExecuteFileCopyHostileArchive` |
+| The archive's shape is checked before an entry is written | `TestRebaseRefusesHostileNames`, `TestRebaseRefusesSparseEntries`, `TestRebaseBoundsNames` |
+| The archive must carry what was confirmed | `TestRebaseTopPinsTheFirstEntry`, `TestExecuteFileCopyDoesNotReplaceWithWhatWasNotConfirmed` |
+| A source that changed is refused before the stream | `TestExecuteFileCopySourceChanged`, `TestExecuteFileCopyADirectoryThatGrew` |
+| The destination is checked again before the stream | `TestExecuteFileCopyTargetChangedFromTheDialog` |
+| The job reports progress, cancellation and failure honestly | `TestExecuteFileCopyProgress`, `TestExecuteFileCopyCancel`, `TestExecuteFileCopySourceFailsMidStream`, `TestExecuteFileCopyTargetRefuses`, `TestExecuteFileCopyTargetDisconnects` |
+| Dropped entries are counted and named | `TestExecuteFileCopyHardLinksAndDrops`, `TestExecuteFileCopyCountsEveryDrop`, `TestRebaseBoundsTheNamedDrops` |
+| The result is stat-ed on the target | `TestExecuteFileCopyResultCheck` |
+| Both daemons are held for the job | `TestCopyFileJobCancelAndHeldDaemons`, `TestCopyFileNotStartedOnADaemonBeingRemoved`, `TestCopyFileJobCopiesThePath`, `TestCopyFileRefusedExistsAndCancelled` |
+| The job names paths, never contents | `TestCopyFileJobCopiesThePath`, `TestExecuteFileCopyEscapesNames`, `TestExecuteFileCopyHardLinksAndDrops` |
+
+The ones that needed a second look:
+
+- *No file here … fails or is cancelled*: `TestExecuteFileCopyLeavesNoFileWhenItDoesNotComplete`
+  was added for it.
+- *No fraction for a directory*: `TestExecuteFileCopyProgress` was added for it.
+- *A copy names its target, not whatever daemon has focus when the job starts*: the job starts
+  on the key that completes the word, and a focus change drops the dialog; both are tested,
+  and there is no moment between them to test.
+- *A control character in the name*: the field cannot hold one (the input drops it); the
+  form's check is tested with a reordering character, and the plan's with both.
+
+### What is not shown
+
+- **An upload to a real daemon.** The test guard refuses a read-write connection to anything
+  but the fake, in every test, by design: a mutating test against a real daemon would write
+  into a real container. The target half is shown on the fake, whose `PUT` reads the whole
+  body, validates it and only then applies it. So the following are Docker's behaviour by its
+  documentation and source, not by a test here: extraction as the stream arrives (and so a
+  partial tree after a cancel), `noOverwriteDirNonDir` refusing a directory over a link, and
+  the header's uid and gid being applied when `copyUIDGID` is not sent.
+- **The source half on a real daemon is shown**, read-only: `TestRealDaemonFileCopyReadOnly`
+  on Docker 29.10.0, `/etc`, `/usr/bin` and `/var` of two containers that were already there —
+  474, 262, 508, 81, 144 and 19 entries, every one accepted by the rewriter, one real hard link
+  kept and renamed, and every header out of it carrying no owner, no set-id bit and no
+  attribute. It is in `make real-readonly-check` when `DOCKER_DESK_REAL_COPY_CONTAINER` names a
+  container: the target sets the host, and the test skips without the container.
+- A source directory being written while it is read, and a target container reading a tree
+  half written: stated in the dialog and the README, not reproduced.
+
 ## Running everything
 
 ```sh

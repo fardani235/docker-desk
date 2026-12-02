@@ -76,6 +76,9 @@ type entry struct {
 	name, link, body string
 	typ              byte
 	mode             int64
+	// pax are extra extended records, for archives written by hand
+	// (nulArchive in rebase_test.go).
+	pax [][2]string
 }
 
 func archive(t *testing.T, entries ...entry) *bytes.Buffer {
@@ -117,7 +120,7 @@ func TestScanCountsTheTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Tree{Entries: 6, Files: 2, Dirs: 3, Links: 1, Bytes: int64(len("alpha\n") + len("#!/bin/sh\n")),
-		Skipped: []string{"assets/conf.d/pipe: not a regular file, directory or symlink"}}
+		Skipped: []string{"assets/conf.d/pipe: not a regular file, directory or symlink"}, Dropped: 1}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Scan = %+v, want %+v", got, want)
 	}

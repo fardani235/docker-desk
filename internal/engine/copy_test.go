@@ -165,3 +165,45 @@ func TestReadOnlyCopy(t *testing.T) {
 		t.Fatalf("%d mutating requests reached the daemon", n)
 	}
 }
+
+// ---- StatContainerPath (openspec change copy-file-between-daemons, 1.1–1.2) ---------
+
+func TestStatContainerPath(t *testing.T) {
+	for _, readOnly := range []bool{false, true} {
+		srv, eng := webFake(t, readOnly)
+		ctx := ctxT(t)
+		id := srv.ContainerID("shop-web-1")
+
+		st, err := eng.StatContainerPath(ctx, id, "/var/lib/nginx/state.db")
+		if err != nil || st.Name != "state.db" || st.Size != 4096 || st.Mode != 0o640 || st.IsDir() || st.LinkTarget != "" {
+			t.Fatalf("read-only %v, a file: %+v %v", readOnly, st, err)
+		}
+		st, err = eng.StatContainerPath(ctx, id, "/etc/nginx")
+		if err != nil || st.Name != "nginx" || !st.IsDir() || st.Mode.Perm() != 0o755 {
+			t.Fatalf("read-only %v, a directory: %+v %v", readOnly, st, err)
+		}
+		// The last component is not followed: a link is a link.
+		st, err = eng.StatContainerPath(ctx, id, "/bin/sh")
+		if err != nil || st.Name != "sh" || st.Mode&fs.ModeSymlink == 0 || st.LinkTarget != "/usr/bin/bash" {
+			t.Fatalf("read-only %v, a symlink: %+v %v", readOnly, st, err)
+		}
+		st, err = eng.StatContainerPath(ctx, id, "/run/nginx.fifo")
+		if err != nil || st.Mode&fs.ModeNamedPipe == 0 {
+			t.Fatalf("read-only %v, a FIFO: %+v %v", readOnly, st, err)
+		}
+		// A missing path and a missing container are both "not found".
+		if _, err = eng.StatContainerPath(ctx, id, "/nope"); KindOf(err) != KindNotFound {
+			t.Fatalf("read-only %v, a missing path: kind %v, %v", readOnly, KindOf(err), err)
+		}
+		if _, err = eng.StatContainerPath(ctx, strings.Repeat("0", 64), "/etc"); KindOf(err) != KindNotFound {
+			t.Fatalf("read-only %v, a missing container: kind %v, %v", readOnly, KindOf(err), err)
+		}
+		// Only HEADs were sent, and nothing that changes the daemon.
+		if n := srv.CountRequests("HEAD", `^/containers/[^/]+/archive$`); n != 6 {
+			t.Fatalf("read-only %v: %d HEAD requests, want 6", readOnly, n)
+		}
+		if n := len(srv.Mutations()); n != 0 {
+			t.Fatalf("read-only %v: a stat sent %d mutating requests", readOnly, n)
+		}
+	}
+}

@@ -15,7 +15,7 @@ var readMethods = map[string]bool{
 	"Ping": true, "Info": true, "Close": true,
 	"Containers": true, "Images": true, "Volumes": true, "Networks": true,
 	"InspectContainer": true, "InspectImage": true, "InspectVolume": true, "InspectNetwork": true,
-	"SaveImage": true, "CopyFromContainer": true, "DiskUsage": true, "ImageSizes": true, "ImageLayers": true, "ImageFacts": true, "ContainerSizes": true,
+	"SaveImage": true, "CopyFromContainer": true, "StatContainerPath": true, "DiskUsage": true, "ImageSizes": true, "ImageLayers": true, "ImageFacts": true, "ContainerSizes": true,
 	"DistributionInspect": true, "Events": true, "Logs": true, "Stats": true, "Processes": true, "ContainerChanges": true,
 	"ExecInspect": true,
 }

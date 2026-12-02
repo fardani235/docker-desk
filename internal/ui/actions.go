@@ -325,6 +325,8 @@ func (m *Model) submitForm() tea.Cmd {
 		return m.submitCopyOut()
 	case formCopyIn:
 		return m.submitCopyIn()
+	case formCopyRemote:
+		return m.submitCopyRemote()
 	case formSaveImage:
 		return m.submitSaveImage()
 	case formTag:

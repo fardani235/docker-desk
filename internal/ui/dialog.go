@@ -45,6 +45,9 @@ const (
 	formSaveImage // Images' w (saveimage.go)
 	formTag       // Images' t (tag.go)
 	formEdit      // Containers' E (editlimits.go)
+	// formCopyRemote is the Files view's C: the destination path of a copy
+	// to a container on another daemon (filecopy.go).
+	formCopyRemote
 )
 
 type pickItem struct {
@@ -103,6 +106,8 @@ type dialog struct {
 	si       *saveImage // the save form: the image it is bound to
 	tg       *tagForm   // the tag form: the image it is bound to
 	ed       *editForm  // the edit form: the container and the values shown
+	// cr is the cross-daemon copy's destination form: both ends so far.
+	cr *copyRemoteForm
 
 	// dlgPicker
 	pickTitle string
@@ -113,6 +118,10 @@ type dialog struct {
 	// "continue to confirmation".
 	pickVerb string
 	onPick   func(m *Model, id string) tea.Cmd
+	// pickElsewhere marks a chooser whose items are another daemon's (the
+	// containers a copy can go into): the focused daemon's line is not
+	// drawn above them, and the note names the daemon they are on.
+	pickElsewhere bool
 
 	// dlgMenu
 	menu       []action
@@ -161,6 +170,10 @@ type pickMsg struct {
 	items  []pickItem
 	err    error
 	onPick func(m *Model, id string) tea.Cmd
+	// verb is what Enter is said to do; "" means the usual.
+	verb string
+	// elsewhere: the items are another daemon's (dialog.pickElsewhere).
+	elsewhere bool
 }
 
 type shellDoneMsg struct {
@@ -234,6 +247,7 @@ func (m *Model) onPlan(msg planMsg) tea.Cmd {
 		}
 		if msg.confirm {
 			m.dlg = &dialog{kind: dlgPlan, plan: msg.plan, openedAt: time.Now()}
+			m.dlg.armTyped()
 			return nil
 		}
 		m.dlg = nil
@@ -260,14 +274,22 @@ func (m *Model) onPlan(msg planMsg) tea.Cmd {
 	}
 	d := &dialog{kind: dlgPlan, plan: msg.plan, scope: msg.scope, rebuild: msg.rebuild, scopeAll: msg.scopeAll, openedAt: time.Now(),
 		fromSet: msg.fromSet, setKind: msg.setKind}
-	if msg.plan.Tier == plan.TierTyped && msg.plan.Runnable() {
-		d.hasInput = true
-		// No placeholder: nothing may look pre-typed. Room for the word: a
-		// pinned pull's is a tag, up to 128 characters.
-		d.input = newInput("", max(24, len(msg.plan.Word)+8))
-	}
+	d.armTyped()
 	m.dlg = d
 	return nil
+}
+
+// armTyped gives a confirmation whose plan is typed the input its word is
+// typed into. Every way a plan dialog opens goes through here: a typed plan
+// without its input could only be dismissed.
+func (d *dialog) armTyped() {
+	if d.plan.Tier == plan.TierTyped && d.plan.Runnable() {
+		d.hasInput = true
+		// No placeholder: nothing may look pre-typed. Room for the word as
+		// it is shown: a pinned pull's is a tag, up to 128 characters, and a
+		// path's name can be longer still.
+		d.input = newInput("", max(24, len(typedWord(d.plan))+8))
+	}
 }
 
 // armed reports whether the open dialog has been on screen long enough to
@@ -301,7 +323,7 @@ func (m *Model) onPick(msg pickMsg) {
 		}
 		return
 	}
-	m.dlg = &dialog{kind: dlgPicker, pickTitle: msg.title, pickNote: msg.note, items: msg.items, onPick: msg.onPick, openedAt: time.Now()}
+	m.dlg = &dialog{kind: dlgPicker, pickTitle: msg.title, pickNote: msg.note, pickVerb: msg.verb, pickElsewhere: msg.elsewhere, items: msg.items, onPick: msg.onPick, openedAt: time.Now()}
 }
 
 // runPlan starts the job that executes exactly this plan. It is reached only
@@ -311,8 +333,12 @@ func (m *Model) runPlan(p plan.Plan) int {
 		return 0
 	}
 	if p.ImageCopy != nil {
-		// The one plan with two daemons: its own job, on both.
+		// A plan with two daemons: its own job, on both.
 		return m.runCopyImage(p)
+	}
+	if p.FileCopy != nil {
+		// The other one: a container path, streamed between two daemons.
+		return m.runCopyFile(p)
 	}
 	if p.RemoteDelete != nil {
 		// The one plan with no daemon: a request to a registry.
@@ -481,6 +507,11 @@ func (m *Model) planBody(d *dialog, w, maxBody int) (string, []string) {
 	if p.ImageCopy != nil {
 		// A copy names two daemons, each in full: never just "the daemon".
 		ident = append(ident, m.copyIdent(p, w)...)
+	} else if p.FileCopy != nil {
+		// So does a file copy, with each end's container and path.
+		// The prompt, the input and the keys take six lines beneath it,
+		// and what lies between them at least four.
+		ident = append(ident, m.fileCopyIdent(p, w, maxBody-10)...)
 	} else if rd := p.RemoteDelete; rd != nil {
 		// A remote delete names no daemon — it sends nothing to one — but
 		// the manifest, in full: that digest is what is deleted.
@@ -710,6 +741,9 @@ func (m *Model) formBody(d *dialog, w, maxBody int) (string, []string) {
 	if d.form == formCopyOut || d.form == formCopyIn {
 		return m.copyBody(d, w, maxBody)
 	}
+	if d.form == formCopyRemote {
+		return m.copyRemoteBody(d, w, maxBody)
+	}
 	if d.form == formSaveImage {
 		return m.saveBody(d, w)
 	}
@@ -770,9 +804,15 @@ func (m *Model) formBody(d *dialog, w, maxBody int) (string, []string) {
 
 func (m *Model) pickerBody(d *dialog, w, maxBody int) (string, []string) {
 	st := m.st
-	body := m.daemonLines(w, false)
+	var body []string
+	if !d.pickElsewhere {
+		body = m.daemonLines(w, false)
+	}
 	if d.pickNote != "" {
-		body = append(body, st.tone(toneDim, d.pickNote))
+		// Wrapped, never cut: the note can name a path and an endpoint.
+		for _, part := range wrapWords(d.pickNote, w) {
+			body = append(body, st.tone(toneDim, part))
+		}
 	}
 	body = append(body, "")
 	room := clamp(maxBody-len(body)-3, 3, 14)

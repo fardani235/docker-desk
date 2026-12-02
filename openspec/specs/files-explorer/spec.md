@@ -227,23 +227,28 @@ path, type, size, mode and layer, and no file's contents.
 - **THEN** nothing is written and the view says there is no index to write
 
 ### Requirement: The view offers a copy on a container
-On a container the Files view SHALL offer copy out and copy in. `o` SHALL copy the marked set
-when paths are marked and the highlighted path when none is, and `i` SHALL copy in to the
-highlighted path. The footer and help SHALL list both and SHALL say what `o` will copy. On an
-image the keys SHALL say copies are between a container and this machine. Opening a copy form
-SHALL send nothing and SHALL leave the tree as it is.
+
+On a container the Files view SHALL offer copy out (`o`), copy in (`i`) and copy to another
+daemon (`C`). `o` SHALL copy the marked set or the highlighted path; `i` SHALL copy in to the
+highlighted path; `C` SHALL act on the highlighted path alone. The footer and help SHALL list all
+three and say what `o` will copy. On an image the keys SHALL say a copy needs a container.
+Opening a copy form SHALL send nothing and SHALL leave the tree as it is.
 
 #### Scenario: The keys are offered
 - **WHEN** the Files view is on a container
-- **THEN** the footer and the help list copy out and copy in for the highlighted path
+- **THEN** the footer and the help list copy out, copy in and copy to another daemon for the highlighted path
 
 #### Scenario: The marked set
 - **WHEN** three paths are marked on a container and `o` is pressed
 - **THEN** the footer says `o` copies three marked paths, and the set form opens with those three
 
+#### Scenario: The cross-daemon key
+- **WHEN** the view is on a container with a path highlighted and `C` is pressed
+- **THEN** the destination daemon chooser opens with that path captured, and nothing is sent
+
 #### Scenario: An image
 - **WHEN** the view is on an image and one of the keys is pressed
-- **THEN** the desk says copies are between a container and this machine, and no form opens
+- **THEN** the desk says a copy needs a container, and no form opens
 
 #### Scenario: Opening a form changes nothing
 - **WHEN** a copy form is opened

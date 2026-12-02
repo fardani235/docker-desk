@@ -107,6 +107,10 @@ follow-on section); buffering the archive (unbounded).
 // root, applying the copy rules, and reporting what passed.
 func Rebase(ctx context.Context, w io.Writer, r io.Reader, oldRoot, newRoot string,
     progress Progress) (Tree, error)
+
+// RebaseTop is Rebase with the first entry held to what was confirmed.
+func RebaseTop(ctx context.Context, w io.Writer, r io.Reader, oldRoot, newRoot string,
+    top Top, progress Progress) (Tree, error)
 ```
 
 `oldRoot` is the source stat's `Name`; the first entry must equal it or start `oldRoot+"/"`, or
@@ -116,15 +120,27 @@ the stream is refused as a shape the desk did not ask for. For every entry:
   component, a NUL, or an empty name that is not the top entry;
 - prefix `newRoot`; keep the directory's trailing slash;
 - refuse a name whose ancestor is a symlink this stream already wrote;
+- refuse an entry whose parent this stream has not written as a directory, and a name this
+  stream has already written: a stream cannot be reordered, so these are refused when they
+  arrive rather than repaired;
 - keep regular files, directories and symlinks; drop devices, FIFOs and sockets, and count them
   in `Tree.Skipped` with the reason copy-out uses;
-- for a hard link, rewrite `Linkname` only when it is inside the copied tree and already
+- for a hard link, rewrite `Linkname` only when it names a regular file this stream has already
   written; otherwise drop it and name it (the data is at the target entry, not in the link);
 - copy a file's bytes with a bounded buffer, checking cancellation between chunks and entries;
 - keep the header's mode and modification time; ownership is the target's default because
   `CopyToContainer` sends `CopyUIDGID: false`;
 - write each header only after it passes, so nothing invalid reaches the target. An invalid
   entry after valid ones stops the copy, and the target keeps what the daemon already extracted.
+
+`RebaseTop` pins the first entry besides: a file of exactly the confirmed size, a directory, or
+a symlink to the confirmed target. An archive that starts with anything else writes no entry to
+the target, so a hostile source cannot replace the destination with what the confirmation did
+not show.
+
+A sparse entry is refused (its size on the target is not the bytes in the stream), and a name or
+link target over 4096 bytes is refused. `Tree.Dropped` counts every dropped entry; `Tree.Skipped`
+names at most `maxNamedDrops` of them and never stands in for the total.
 
 *Why:* the local `Tar` and `Extract` cannot run without a host path, and the daemon's archive is
 untrusted input from another daemon. One tested transform is cheaper and safer than two ad-hoc
@@ -154,10 +170,11 @@ harder to validate).
 
 ### D6 — The typed word is the destination's base name
 
-The confirmation is `TierTyped`; its word is `path.Base(dest)` after cleaning. The path form
-refuses a base name with a control character, because the confirmation cannot ask the operator
-to type one. If the destination exists, the confirmation names its type; if it does not, it
-says the path is created.
+The confirmation is `TierTyped`; its word is `path.Base(dest)` after cleaning, and it is shown
+through the desk's name escaping and compared as shown, like every typed word. The path form
+refuses a base name with a control or invisible character, because the confirmation cannot ask
+the operator to type one. If the destination exists, the confirmation names its type; if it does
+not, it says the path is created.
 
 *Why:* the image copy types the tag because that is the object whose name may move; here the
 destination path is the thing created or replaced. The base name is short enough to type and
@@ -167,20 +184,25 @@ specific to the object; a long path would be a typing test.
 container name (it does not identify what is replaced); a plain Enter (a write that can replace
 files deserves the same weight as copy in's `y`, and more, because it is remote).
 
-### D7 — Pin the source stat and recheck it before the stream
+### D7 — Pin the source and check both ends before the stream
 
 The stat read for the confirmation is carried in the plan. Immediately before the GET, the
 executor stats the source again and refuses when it is gone, its type differs, or, for a regular
-file, its size differs. For a directory only the type can be checked; the job reports the
-entries and bytes actually sent, and the confirmation never claimed a count.
+file, its size differs. It also stats the destination and its parent again, and refuses when the
+destination appeared, disappeared or changed type, or the parent is gone or is no longer a
+directory. For a directory only the type can be checked; the job reports the entries and bytes
+actually sent, and the confirmation never claimed a count.
 
 *Why:* the image copy re-inspects its tag for the same reason: the dialog must not be a guess
-about a different object by the time the stream starts. A directory's stat cannot summarise its
-contents, so claiming more would be false.
+about a different object by the time the stream starts. A destination that appeared after the
+confirmation is a path the operator did not see, and the upload would write into it unseen; the
+parent is rechecked because a parent that became a symlink would take the upload elsewhere. A
+directory's stat cannot summarise its contents, so claiming more would be false.
 
 *Alternatives rejected:* trusting the confirmation (the source may have changed); re-reading the
 archive to compare (double the transfer); refusing a directory whose mtime changed (a write
-does not always change it, and a read-only touch would refuse a valid copy).
+does not always change it, and a read-only touch would refuse a valid copy); checking only the
+destination's presence (a type change would make the PUT do something the dialog did not say).
 
 ### D8 — The result check is a stat, and it says what it proves
 
@@ -234,8 +256,8 @@ pattern.
 The action is refused in read-only mode before the daemon chooser. It is refused when the
 session holds no other connected daemon, when the chosen target becomes disconnected, when the
 target daemon is the source, and for a marked set. The engines used by the job are the session's
-own, so a read-only session cannot write even through a UI bug. An insecure target link adds a
-warning that the path's contents cross it in the clear, as the image copy does for an image.
+own, so a read-only session cannot write even through a UI bug. An insecure link adds a warning
+that the path's contents cross it in the clear, naming the end: source or target.
 
 *Why:* no new permission flag is needed; the existing `mutating` gate and the plan's blockers
 cover the cases. The source read is a GET, but the target write is a PUT, so read-only has
@@ -250,7 +272,7 @@ nothing to allow.
 from <source>`; removal of either daemon is refused while it runs; moving focus does not
 interrupt it. The job's title is `copy file between daemons`, its target is
 `<dest> on <target container>`, and its log names the source container, daemon and path, the
-bytes and entries, each dropped entry, and the result stat.
+bytes and entries, the dropped entries up to a bound with their true total, and the result stat.
 
 *Why:* one job is the honest record of a two-ended stream, and the existing manager already
 implements the hold and the pane text.

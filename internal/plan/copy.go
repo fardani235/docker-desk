@@ -85,7 +85,7 @@ func CopyIn(ctx context.Context, c ContainerRef, spec CopySpec) (Plan, error) {
 		"Modes are kept; ownership is the daemon's default, not your user's. Symlinks are sent as links and never followed.",
 		"The source is read again when the job runs: what it sends is reported there.",
 	)
-	if n := len(scan.Skipped); n > 0 {
+	if n := scan.Dropped; n > 0 {
 		p.Warnings = append(p.Warnings, fmt.Sprintf("%s skipped: %s", plural(n, "entry is", "entries are"), listSome(scan.Skipped, 3)))
 	}
 	return p, nil

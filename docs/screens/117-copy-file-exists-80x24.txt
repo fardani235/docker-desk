@@ -1,0 +1,24 @@
+ Docker Desk  unix:///tmp/ddfake1735443987/d.sock  ctx default  ● connected
+ Daemons [◆1 /tmp/ddfake…987/d.sock ●] │  2 staging ●       M picker  < > focus
+┏━┏━ ◆ Copy path to another daemon ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓━┓
+┃ ┃                                                                          ┃ ┃
+┃ ┃ from       /tmp/ddfake1735443987/d.sock                                  ┃ ┃
+┃ ┃            unix:///tmp/ddfake1735443987/d.sock  (context default)        ┃ ┃
+┃ ┃ path       shop-web-1:/var/lib/nginx/state.db                            ┃ ┃
+┃ ┃ source     a file of 2.1 MB (2097152 bytes)                              ┃ ┃
+┃ ┃ to         staging  unix:///tmp/ddfake4279804916/d.sock                  ┃ ┃
+┃ ┃            (context staging)                                             ┃ ┃
+┃ ┃ path       stage-web:/srv/data/state.db                                  ┃ ┃
+┃ ┃ there      a file already: it is replaced                                ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃ • Copies shop-web-1:/var/lib/nginx/state.db — a file of 2.1 MB (2097152  ┃ ┃
+┃ ┃   bytes) — on /tmp/ddfake1735443987/d.sock to stage-                     ┃ ┃
+┃ ┃   web:/srv/data/state.db on staging.                                     ┃ ┃
+┃ ┃   lines 1–4 of 28 · ↑↓ PgUp PgDn scroll — read all of it                 ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃ Type state.db and press Enter to proceed:                                ┃ ┃
+┃ ┃ >                                                                        ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┗━┃ Enter proceed  Esc cancel                                                ┃━┛
+ s┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ⏎ read the file  a read the archive  ↑↓ move  →← open  s … F Esc close  ? keys

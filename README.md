@@ -201,9 +201,14 @@ port (and, for TLS, the same certificates) are one daemon, and the picker says s
 
 **One daemon is focused.** The panes, every action, the Events history, statistics and logs are
 the focused daemon's: an action always has that one target, named in its confirmation — with one
-exception: **one action may name two** members. Images' `C` copies the highlighted image from
+exception: **one action may name two** members — a copy of an image or of a container path.
+Images' `C` copies the highlighted image from
 the focused daemon to another connected one, chosen from the session and named, with the
-source, in its confirmation (see [Copy](#copy--one-image-from-one-daemon-to-another)). `>` and
+source, in its confirmation (see [Copy](#copy--one-image-from-one-daemon-to-another)); Files'
+`C` copies the highlighted path of a container into a container on another connected one (see
+[Copy a path](#copy-a-path--from-a-container-on-one-daemon-to-a-container-on-another)). In both
+the source is the focused daemon and the target is the member named in the confirmation, not
+whatever has focus when the job starts. `>` and
 `<` move the focus through the connected daemons in order; the line under the header — the
 **strip** — lists every member, marks the focused one with `◆`, and shows each one's state
 (`●` connected, `✗` disconnected, `…` connecting, `ro` read-only). When focus moves, the
@@ -229,7 +234,7 @@ with the reason, and retried every 1 to 15 seconds; the rest of the session is u
 
 **Removing a daemon** — `d` on it in the picker, then `y` — is allowed for any member, the launch
 daemon too. It is refused while a job runs on that daemon, and the picker names the job: let it
-finish, or cancel it in the Jobs pane. An image copy runs on two daemons and holds both: neither
+finish, or cancel it in the Jobs pane. A copy — of an image or of a path — runs on two daemons and holds both: neither
 its source nor its target can be removed until it ends. Removal closes the daemon's streams and connection and
 ends the ssh process started for it; nothing on the daemon changes. When the focused daemon
 goes, focus moves to another connected one and the status line says which. When the last one
@@ -239,7 +244,8 @@ does anything there, `M` adds one, `q` quits.
 **Jobs belong to their daemon.** A pull keeps running on its daemon when you focus another, and
 the Jobs pane lists it with that daemon's name (`pull image redis:7 @staging`); its outcome is
 announced the same way. A copy between daemons is one job with both names:
-`copy image acme/api:3.28.3 on staging from laptop`.
+`copy image acme/api:3.28.3 on staging from laptop`, or
+`copy file between daemons /srv/data/state.db on stage-db-1 on staging from laptop`.
 
 **Read-only is one flag for the whole session.** With `--read-only` every daemon refuses
 changes, including those added later; the picker says so before you add one, and the strip marks
@@ -1213,7 +1219,9 @@ mode), as a job with progress that `c` cancels.
 the marked paths — between the
 container and this machine — with the reader, the only times the desk reads a container file's contents, and only
 the path asked for, streamed and never drawn. On an image both keys say copies are between a
-container and this machine, and open nothing.
+container and this machine, and open nothing. A third key, `C`, copies the highlighted path to
+a container on **another daemon** of the session, without this machine's disk in between: see
+[Copy a path](#copy-a-path--from-a-container-on-one-daemon-to-a-container-on-another).
 
 - **The destination is the path named.** In both directions the copy is written *at* the path
   you give, never inside it: `/etc/nginx` copied out to `~/nginx-copy` makes `~/nginx-copy` hold
@@ -1392,6 +1400,97 @@ and at 80×24 a copy whose tag will move
 [`docs/screens/85-copy-image-tag-moves-80x24.txt`](docs/screens/85-copy-image-tag-moves-80x24.txt)
 and a cancelled one
 [`docs/screens/86-copy-image-cancelled-80x24.txt`](docs/screens/86-copy-image-cancelled-80x24.txt).
+
+### Copy a path — from a container on one daemon to a container on another
+
+`C` in the Files view of a container copies **the highlighted path** — a file, a directory with
+everything beneath it, or a symlink — into a container on **another connected daemon of the
+session**: an upload folder from a laptop onto staging, a database file from one host to
+another. It is one step and one job. The archive the source daemon writes for that path
+(`GET /containers/{id}/archive`, what `docker cp` reads) is rewritten entry by entry as it
+passes and is the body of the target daemon's `PUT /containers/{id}/archive`: **no file on
+this machine**, no temporary tar, no registry, and no helper container on either side. The
+desk holds one buffer of it at a time.
+
+- **Three answers, then a typed word.** `C` opens a chooser of the session's other daemons —
+  each with its endpoint, engine and version; one that is not connected is listed with the
+  reason and cannot be chosen. Choosing one lists **its containers**; choosing a container opens
+  a form with one field, the **destination path**, filled in with the source path. Nothing has
+  been sent but the read of that container list. Enter there reads the source path's stat, the
+  target container, the destination and its parent — four reads — and opens the confirmation.
+  It names **both daemons** in full, **both containers**, **both paths**, what the source is (a
+  file's size; a directory by its type alone — no entry count and no total is claimed for a
+  tree nobody has read) and what is at the destination now. To proceed, **type the
+  destination's name** — the last element of the destination path, `state.db` for
+  `/srv/data/state.db` — and press Enter. `y`, Enter alone and any other text send nothing.
+- **The destination is the path named**, as for `i`: the copy is written *at* it, never inside
+  it, and its parent must already exist and be a directory itself (not a link to one). The
+  archive's top-level entry is renamed to the destination's own name, so `/data` copied to
+  `/srv` arrives as `/srv`, with no `data/` nested in it. At an existing directory the copy
+  **merges**: files with the same names are replaced, other files there are left alone. A
+  directory is never replaced by a file, nor a file by a directory — the confirmation refuses
+  that when it sees it, and the daemon refuses it otherwise.
+- **Refused in the form, before any copy:** a path that is not absolute, the container's root,
+  a parent that does not exist or is not a directory, and a destination whose name holds a
+  control or invisible character (the confirmation could not ask you to type it; `o` and `i`
+  copy such a path through this machine). **Refused in the confirmation**, with no way to
+  proceed: a target container that is gone or cannot be read, a target daemon that has left the
+  session or disconnected, and a destination of a type the source cannot replace.
+- **What crosses, and what does not.** Contents, permission bits and modification times cross.
+  **Ownership does not** — what arrives gets the target daemon's default owner, root — and
+  neither do set-uid, set-gid and sticky bits or extended attributes (file capabilities among
+  them): a copy never makes a file more privileged on the target than its bytes. Symlinks
+  arrive as links and are never followed, so a link to `/etc/passwd` is a link there too and
+  that file is not read. Devices, FIFOs and sockets, and a hard link whose target is not a file
+  the same copy already sent, are **dropped**, named in the job's output up to a bound and
+  counted in full; the file that holds the data still arrives.
+- **The archive is not trusted.** It comes from another daemon. Every entry is checked before
+  it is passed on: a name that is not the path asked for or beneath it, an absolute name, a
+  `..`, a name written twice, an entry beneath a symlink the same archive wrote, and an entry
+  whose directory the archive did not send first all **stop the copy**, and the job names the
+  entry. So do a sparse entry and a name longer than a path can be. And the archive's first
+  entry must be **what was confirmed** — a file of exactly that size, a directory, or a link to
+  exactly that target — or nothing of it is sent: the destination is never replaced by
+  something the confirmation did not show. Nothing is ever written through a link.
+- **The source is read again.** Immediately before the stream the source path is stat-ed again:
+  if it is gone, is of another type, or — for a file — of another size than the confirmation
+  showed, nothing is sent. So are the destination and its parent: if something appeared there,
+  what was there changed type, or the parent is no longer a directory, nothing is sent. A directory's contents cannot be
+  pinned that way; the job reports the entries and bytes it actually sent. The source is only
+  ever read: one stat and one archive `GET`.
+- **The result is checked, and no more is claimed.** When the upload ends the destination is
+  stat-ed on the target. A file must be a file of the size that was sent; a directory must be a
+  directory; a symlink a symlink to the same target. A destination that is missing or of
+  another type fails the job. For a directory nothing byte-by-byte is claimed: the daemon gives
+  no digest of a tree.
+- **One job, on both daemons.** The Jobs pane shows it as
+  `copy file between daemons <path> on <container> on <target> from <source>` with the bytes
+  and entries sent — and a fraction only for a single file, whose size is known. Neither daemon
+  can be removed from the session while it runs; moving focus does not interrupt it.
+  **Cancelling** (`c` in the Jobs pane) closes both streams. The daemon extracts as it reads,
+  so after a cancel or a failure the target keeps what it had already accepted:
+  **nothing is rolled back**, and the job says how much had been sent and which side failed. Copying again
+  over the same destination replaces what is there. The job's output names daemons, containers,
+  paths and counts — never a byte of a file.
+- **Not offered:** in read-only mode (refused before the chooser opens, and the footer hides
+  the key: the source would only be read, but the target is written); for a marked set (one
+  path at a time — unmark, or use `o`); for the container's root; for a path the container
+  deleted; on an image; and with no second connected daemon (`M` adds one). It does not copy
+  volumes, does not move or delete the source, does not resume a broken stream, and does not
+  copy between two containers of one daemon.
+
+Captured from the real binary and two fake daemons: the daemon chooser
+[`docs/screens/111-copy-file-destination.txt`](docs/screens/111-copy-file-destination.txt),
+the container chooser [`docs/screens/112-copy-file-container.txt`](docs/screens/112-copy-file-container.txt),
+the destination form [`docs/screens/113-copy-file-form.txt`](docs/screens/113-copy-file-form.txt),
+the confirmation [`docs/screens/114-copy-file-confirm.txt`](docs/screens/114-copy-file-confirm.txt),
+the finished job [`docs/screens/115-copy-file-done.txt`](docs/screens/115-copy-file-done.txt),
+and at 80×24 a refused destination
+[`docs/screens/116-copy-file-refused-80x24.txt`](docs/screens/116-copy-file-refused-80x24.txt),
+a destination that already exists
+[`docs/screens/117-copy-file-exists-80x24.txt`](docs/screens/117-copy-file-exists-80x24.txt)
+and a cancelled copy
+[`docs/screens/118-copy-file-cancelled-80x24.txt`](docs/screens/118-copy-file-cancelled-80x24.txt).
 
 ### Save — an image's archive to a file
 
@@ -1597,7 +1696,7 @@ Press `?` inside the desk for the same list.
 | `U` | Images: check every tagged image upstream, one at a time, as one job (see [Upstream](#upstream--what-the-tag-names-today)) |
 | `S` | Space: where the bytes went, and what removing something frees (see above) |
 | `H` | Attention: what needs a person, on every connected daemon of the session (see [Attention](#attention--is-anything-wrong-anywhere)) |
-| `F` | Files: the highlighted image's merged tree, or a container's changes over it; there, `Enter` on a container's regular file reads it (see [Files](#files--what-is-inside-an-image-and-what-a-container-wrote)) |
+| `F` | Files: the highlighted image's merged tree, or a container's changes over it; there, `Enter` on a container's regular file reads it, `o` and `i` copy a path out and in, and `C` copies the highlighted path to a container on another connected daemon (see [Files](#files--what-is-inside-an-image-and-what-a-container-wrote) and [Copy a path](#copy-a-path--from-a-container-on-one-daemon-to-a-container-on-another)) |
 | `B` | Repository: a registry's tags for the highlighted image's repository, and a pull by digest (see [Repository](#repository--a-registrys-tags-and-one-build-by-its-digest)) |
 | `L` | Tag search: one tag across repositories, every result `repository:tag`; `d` there deletes one from its registry (see [Tag search](#tag-search--one-tag-across-repositories-and-deleting-one)) |
 | `M` | the daemon picker: this session's daemons and this machine's Docker contexts (see [Several daemons](#several-daemons-in-one-session)) |
@@ -1849,6 +1948,13 @@ being careful.
     target or moved from another image there. Only the target is written to, by one load; the
     source is only read. Nothing touches a registry or this machine's disk. `--read-only`
     refuses it before the destination chooser opens.
+  - copy a path to another daemon (`C` in Files) → choose the daemon, the container on it and
+    the destination path, then type the destination's name (`state.db`) and press Enter. The
+    dialog names both daemons, both containers and both paths in full, what the source is, and
+    whether the destination exists — where files with the same names are replaced and the
+    others left alone. Only the target is written to, by one archive upload; the source is only
+    read, and read again just before the stream. Nothing touches this machine's disk.
+    `--read-only` refuses it before the chooser opens.
   - tag (`t` on Images) → you type the new reference; the form restates it (`acme/api` is
     `acme/api:latest`), says it is local, and names the image a tag would move from. Enter
     sends one tag request for the image's ID; the job re-checks the target and tags nothing
@@ -1963,13 +2069,18 @@ When nothing is compared, the tab says why in one sentence and shows no rows:
 ## What it does not do
 
 No view across daemons but Attention (`H`), which only reads their containers and only while
-it is open: one daemon is focused at a time, and nothing acts on two at once except the
-copy of one image between daemons (Images, `C`). Attention itself lists containers only — no
+it is open: one daemon is focused at a time, and nothing acts on two at once except a copy
+between daemons — of one image (Images, `C`) or of one container path (Files, `C`). Attention itself lists containers only — no
 images, disk, compose drift or registry state — offers no action, sends no notification and
-keeps no history. That copy is one image, one platform, under the tag it has: no
-copying of volumes, containers or compose projects between daemons, no multi-platform or
-all-tags copy, no retag as part of it, no copy of a selection, no resuming a stream that broke,
-and no copy to a daemon that is not already a connected member of the session. No per-daemon
+keeps no history. The image copy is one image, one platform, under the tag it has: no
+multi-platform or all-tags copy and no retag as part of it. The path copy is one path of one
+container into one container: no marked set, no move or delete of the source, no snapshot of a
+tree that is being written, no rollback of what the target accepted, no ownership, set-id bits
+or extended attributes, and no copy between two containers of the same daemon. Neither copies
+volumes, containers or compose projects between daemons — a volume has no file API, and
+reaching one would need a helper container, which the desk does not create — neither copies a
+selection or resumes a stream that broke, and neither reaches a daemon that is not already a
+connected member of the session. No per-daemon
 read-only flag, and nothing about the session is saved for the next run. No Windows named pipes. No Swarm, no compose
 lifecycle — a compose file is read only for Declared, on request, and never run or
 interpolated (see [Compose, honestly](#compose-honestly)) — no image builds, no Kubernetes. It pushes
@@ -1992,7 +2103,7 @@ setting a re-create does not reproduce — privilege, capabilities, devices, sec
 custom runtime, kernel settings, tmpfs, DNS and host overrides, links, a non-default log driver,
 a read-only root filesystem, auto-remove, shared namespaces, a fixed address, and the rest named
 in [Changes](#re-creating-it-on-the-new-build) — is refused, each setting named. It copies files
-in or out only from the Files view: one path in, and one path or the marked set out. It has no builder; the build cache is
+only from the Files view: one path in, one path or the marked set out, and one path across to a container on another daemon. It has no builder; the build cache is
 only ever reclaimed through Docker's own build-cache prune (Space, `b`), whose final set the
 daemon decides — no single cache record can be removed, and no `until`, size or filter is sent.
 Images, volumes and networks are never pruned through a prune endpoint: each listed object is

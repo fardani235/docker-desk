@@ -1316,6 +1316,15 @@ func (m *mobyEngine) CopyFromContainer(ctx context.Context, id, p string) (Archi
 	return Archive{Content: res.Content, Stat: PathStat{Name: st.Name, Size: st.Size, Mode: st.Mode, LinkTarget: st.LinkTarget}}, nil
 }
 
+func (m *mobyEngine) StatContainerPath(ctx context.Context, id, p string) (PathStat, error) {
+	res, err := m.cli.ContainerStatPath(ctx, id, client.ContainerStatPathOptions{Path: p})
+	if err != nil {
+		return PathStat{}, m.wrap("stat container path", err)
+	}
+	st := res.Stat
+	return PathStat{Name: st.Name, Size: st.Size, Mode: st.Mode, LinkTarget: st.LinkTarget}, nil
+}
+
 // CopyToContainer sends path=parent(dest): the daemon extracts the tar
 // relative to it, so entries rooted at base(dest) create or replace exactly
 // dest (docs/DECISIONS.md W3). A directory is not replaced by a file nor a
